@@ -1,0 +1,1039 @@
+// We Care — mobile web client for the booking API.
+// Market defaults (Egypt); replaced at startup by /api/config/app.
+let REGION = { currency: "EGP", currencyLabel: "EGP", phonePrefix: "+20", defaultCity: "Cairo", defaultLat: 30.0444, defaultLng: 31.2357,
+  freeCancellationHours: 3, depositPercent: 20, paymentsEnabled: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
+const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
+const PACKAGES = ["MEN_PACKAGE", "WOMEN_PACKAGE"];
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+const state = {
+  token: store.get("token"),
+  user: store.get("user"),
+  lang: store.get("lang") || ((navigator.language || "").startsWith("ar") ? "ar" : "en"),
+  location: null,
+  categories: [],
+  filters: { category: "", minPrice: "", maxPrice: "", shopType: "", homeService: false, date: today(1), onlyAvailable: false, sort: "RECOMMENDED", radiusKm: 10 },
+  searches: 0,
+};
+
+const $view = document.getElementById("view");
+
+// ---------- language ----------
+function t(key, vars = {}) {
+  const s = I18N[state.lang]?.[key] ?? I18N.en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
+}
+function label(kind, code) {
+  return LABELS[state.lang]?.[kind]?.[code] ?? LABELS.en[kind]?.[code] ?? nice(code);
+}
+function catName(code, fallback) {
+  return LABELS[state.lang]?.category?.[code] ?? fallback ?? state.categories.find(c => c.code === code)?.name ?? nice(code);
+}
+const locale = () => state.lang === "ar" ? "ar-EG-u-nu-latn" : "en-EG";
+
+function applyLanguage() {
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.getElementById("lang").textContent = t("langSwitch");
+}
+function setLanguage(lang) {
+  state.lang = lang;
+  store.set("lang", lang);
+  applyLanguage();
+  route();
+}
+
+// ---------- helpers ----------
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function today(offset = 0) {
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+const time = iso => iso ? iso.slice(11, 16) : "";
+const dateTime = iso => iso ? new Date(iso).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }) + " · " + time(iso) : "";
+const money = v => v == null ? "" : Number(v).toLocaleString(locale(), { maximumFractionDigits: 0 }) + " "
+  + (state.lang === "ar" ? CURRENCY_AR[REGION.currency] || REGION.currencyLabel : REGION.currencyLabel);
+const nice = s => String(s).toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+const stars = n => "★".repeat(Math.round(n)) + "☆".repeat(5 - Math.round(n));
+function ratingBadge(avg, count) {
+  if (!count) return `<span class="rating muted">☆ ${t("newShop")}</span>`;
+  return `<span class="rating">★ ${avg.toFixed(1)} <span class="muted">(${count})</span></span>`;
+}
+const policyText = () => t("policy", { percent: REGION.depositPercent, hours: REGION.freeCancellationHours });
+
+function toast(msg, err = false) {
+  const el = document.createElement("div");
+  el.className = "toast" + (err ? " err" : "");
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2800);
+}
+
+async function api(path, { method = "GET", body, blob = false } = {}) {
+  const form = body instanceof FormData; // file upload: the browser sets the multipart Content-Type
+  const headers = { "Accept-Language": state.lang };
+  if (!form) headers["Content-Type"] = "application/json";
+  if (state.token) headers.Authorization = "Bearer " + state.token;
+  const res = await fetch((window.WECARE_API_BASE || "") + path, { method, headers, body: form ? body : body ? JSON.stringify(body) : undefined });
+  if (res.status === 401 && state.token) { logout(); throw new Error(t("pleaseLogin")); }
+  if (blob && res.ok) return res.blob();
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error(data?.detail || res.statusText || "Request failed");
+  return data;
+}
+
+function setSession(auth) {
+  state.token = auth.token; state.user = auth.user;
+  store.set("token", auth.token); store.set("user", auth.user);
+  renderChrome();
+}
+function logout() {
+  state.token = null; state.user = null;
+  store.del("token"); store.del("user");
+  renderChrome();
+  location.hash = "#/";
+}
+
+function renderChrome() {
+  const who = document.getElementById("who");
+  who.innerHTML = state.user ? `${esc(state.user.fullName)}<br><span style="color:var(--dusty-pink)">${label("role", state.user.role)}</span>` : t("guest");
+  document.getElementById("nav-owner").hidden = !(state.user && state.user.role === "SHOP_OWNER");
+  document.getElementById("nav-admin").hidden = !(state.user && state.user.role === "ADMIN");
+  document.getElementById("bell").hidden = !state.user;
+  const route = (location.hash.split("/")[1] || "explore").replace("shop", "explore").replace("pay", "bookings");
+  document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === route || (route === "" && a.dataset.nav === "explore")));
+  refreshBadge();
+}
+
+async function refreshBadge() {
+  const badge = document.getElementById("badge");
+  if (!state.token) { badge.hidden = true; return; }
+  try {
+    const { count } = await api("/api/notifications/unread-count");
+    badge.textContent = count > 9 ? "9+" : count;
+    badge.hidden = !count;
+  } catch { /* offline */ }
+}
+
+// ---------- Explore ----------
+async function viewExplore() {
+  const f = state.filters;
+  $view.innerHTML = `
+    <h2>${t("featured")}</h2>
+    <div class="carousel" id="featured"><div class="muted">${t("loading")}</div></div>
+
+    <h2>${t("findSlot")}</h2>
+    <div class="card">
+      <div class="chips" id="types">
+        ${[["", t("all")], ["MEN", label("shopType", "MEN")], ["WOMEN", label("shopType", "WOMEN")], ["UNISEX", label("shopType", "UNISEX")]].map(([v, l]) =>
+          `<button class="chip ${f.shopType === v ? "on" : ""}" data-type="${v}">${l}</button>`).join("")}
+      </div>
+      <label>${t("packages")}</label>
+      <div class="chips" id="pkgs"></div>
+      <label>${t("service")}</label>
+      <select id="f-category"></select>
+      <div class="grid2">
+        <div><label>${t("minBudget")}</label><input id="f-min" type="number" min="0" inputmode="numeric" placeholder="0" value="${esc(f.minPrice)}"></div>
+        <div><label>${t("maxBudget")}</label><input id="f-max" type="number" min="0" inputmode="numeric" placeholder="${t("any")}" value="${esc(f.maxPrice)}"></div>
+      </div>
+      <div class="grid2">
+        <div><label>${t("date")}</label><input id="f-date" type="date" min="${today()}" value="${f.date}"></div>
+        <div><label>${t("within")}</label><select id="f-radius">
+          ${[2, 5, 10, 25, 50].map(r => `<option value="${r}" ${+f.radiusKm === r ? "selected" : ""}>${r} km</option>`).join("")}
+        </select></div>
+      </div>
+      <label>${t("sortBy")}</label>
+      <select id="f-sort">
+        ${[["RECOMMENDED", t("sortRecommended")], ["DISTANCE", t("sortDistance")], ["PRICE", t("sortPrice")], ["RATING", t("sortRating")]].map(([v, l]) =>
+          `<option value="${v}" ${f.sort === v ? "selected" : ""}>${l}</option>`).join("")}
+      </select>
+      <label class="toggle"><input type="checkbox" id="f-home" ${f.homeService ? "checked" : ""}> ${t("homeServiceFilter")}</label>
+      <label class="toggle"><input type="checkbox" id="f-avail" ${f.onlyAvailable ? "checked" : ""}> ${t("onlyAvailable")}</label>
+      <button class="btn block" id="go">${t("search")}</button>
+      <div class="muted" id="loc" style="margin-top:10px;text-align:center"></div>
+    </div>
+    <div id="results"></div>`;
+
+  const readFilters = () => {
+    f.category = val("f-category"); f.minPrice = val("f-min"); f.maxPrice = val("f-max");
+    f.date = val("f-date"); f.radiusKm = val("f-radius"); f.sort = val("f-sort");
+    f.homeService = document.getElementById("f-home").checked;
+    f.onlyAvailable = document.getElementById("f-avail").checked;
+  };
+  // Package chips and the service list only offer what fits the chosen Men / Women tab.
+  const drawCategories = () => {
+    const shown = categoriesFor(f.shopType);
+    if (f.category && !shown.some(c => c.code === f.category)) f.category = "";
+    document.getElementById("pkgs").innerHTML = shown.filter(c => PACKAGES.includes(c.code)).map(c =>
+      `<button class="chip pkg ${f.category === c.code ? "on" : ""}" data-pkg="${c.code}">${esc(catName(c.code, c.name))}</button>`).join("");
+    document.getElementById("f-category").innerHTML = `<option value="">${t("anyService")}</option>` + shown.map(c =>
+      `<option value="${c.code}" ${f.category === c.code ? "selected" : ""}>${esc(catName(c.code, c.name))}</option>`).join("");
+    // Package chips: one tap searches men's or women's packages; tap again to clear.
+    document.querySelectorAll("#pkgs .chip").forEach(b => b.onclick = () => {
+      readFilters();
+      f.category = f.category === b.dataset.pkg ? "" : b.dataset.pkg;
+      document.getElementById("f-category").value = f.category;
+      document.querySelectorAll("#pkgs .chip").forEach(x => x.classList.toggle("on", x.dataset.pkg === f.category));
+      search(true);
+    });
+  };
+  drawCategories();
+  document.querySelectorAll("#types .chip").forEach(b => b.onclick = () => {
+    readFilters();
+    f.shopType = b.dataset.type;
+    document.querySelectorAll("#types .chip").forEach(x => x.classList.toggle("on", x === b));
+    drawCategories();
+    search(true);
+  });
+  document.getElementById("f-category").onchange = e =>
+    document.querySelectorAll("#pkgs .chip").forEach(x => x.classList.toggle("on", x.dataset.pkg === e.target.value));
+  document.getElementById("go").onclick = () => { readFilters(); search(true); };
+
+  const loc = await getLocation();
+  document.getElementById("loc").textContent = loc.demo ? t("locationOff", { city: REGION.defaultCity }) : t("usingLocation");
+  loadFeatured(loc);
+  search(false);
+}
+
+function val(id) { return document.getElementById(id).value; }
+
+/** Categories for a Men / Women choice: that audience plus unisex ones. "" or UNISEX = everything. */
+function categoriesFor(audience) {
+  return state.categories.filter(c => !audience || audience === "UNISEX" || c.audience === "UNISEX" || c.audience === audience);
+}
+
+function getLocation() {
+  if (state.location) return Promise.resolve(state.location);
+  return new Promise(resolve => {
+    const fallback = () => resolve(state.location = { lat: REGION.defaultLat, lng: REGION.defaultLng, demo: true });
+    if (!navigator.geolocation) return fallback();
+    navigator.geolocation.getCurrentPosition(
+      p => resolve(state.location = { lat: p.coords.latitude, lng: p.coords.longitude, demo: false }),
+      fallback, { timeout: 4000, maximumAge: 600000 });
+  });
+}
+
+async function loadFeatured(loc) {
+  const el = document.getElementById("featured");
+  try {
+    const list = await api(`/api/shops/featured?lat=${loc.lat}&lng=${loc.lng}`);
+    el.innerHTML = list.length ? list.map((s, i) => `
+      <div class="card ${["burgundy", "pink", "sand"][i % 3]} clickable" data-shop="${s.id}">
+        <div class="row between"><span class="tag sponsored">${t("sponsored")}</span>${ratingBadge(s.averageRating, s.reviewCount)}</div>
+        <h3 style="margin-top:10px">${esc(s.name)}</h3>
+        <div class="muted">${esc(s.city || "")}${s.distanceKm != null ? " · " + s.distanceKm + " km" : ""}</div>
+        <div style="margin-top:8px">${t("from")} <b>${money(s.fromPrice)}</b></div>
+      </div>`).join("") : `<div class="muted">${t("noFeatured")}</div>`;
+    bindShopLinks(el);
+  } catch (e) { el.innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
+}
+
+async function search(userInitiated) {
+  const f = state.filters, loc = state.location;
+  const el = document.getElementById("results");
+  el.innerHTML = `<div class="empty">${t("searching")}</div>`;
+  const q = new URLSearchParams({ lat: loc.lat, lng: loc.lng, radiusKm: f.radiusKm, sort: f.sort, homeService: f.homeService, onlyAvailable: f.onlyAvailable });
+  for (const k of ["category", "minPrice", "maxPrice", "shopType", "date"]) if (f[k]) q.set(k, f[k]);
+  try {
+    const list = await api("/api/shops/search?" + q);
+    if (userInitiated) { state.searches++; nativeAds.afterSearch(state.searches); }
+    el.innerHTML = `<h2>${list.length === 1 ? t("oneShopNearby") : t("shopsNearby", { n: list.length })}</h2>` + (list.length ? list.map(s => `
+      <div class="card clickable" data-shop="${s.id}">
+        <div class="row between">
+          <div class="grow">
+            <div class="row wrap" style="gap:6px;margin-bottom:6px">
+              ${s.sponsored ? `<span class="tag sponsored">${t("sponsored")}</span>` : ""}
+              <span class="tag">${label("shopType", s.shopType)}</span>
+              ${s.homeServiceAvailable ? `<span class="tag dark">${t("homeService")}</span>` : ""}
+            </div>
+            <h3>${esc(s.name)}</h3>
+            <div class="muted">${esc(s.address || s.city || "")}${s.distanceKm != null ? " · " + s.distanceKm + " km" : ""}</div>
+            <div style="margin-top:4px">${ratingBadge(s.averageRating, s.reviewCount)}</div>
+          </div>
+          <div class="end"><div class="muted">${t("from")}</div><div class="price">${money(s.fromPrice)}</div></div>
+        </div>
+        ${s.nextFreeSlot ? `<div style="margin-top:10px" class="muted">${t("nextFree", { time: `<b style="color:var(--burgundy)">${time(s.nextFreeSlot)}</b>`, date: esc(f.date) })}</div>`
+          : f.date ? `<div style="margin-top:10px" class="muted">${t("fullyBooked", { date: esc(f.date) })}</div>` : ""}
+      </div>`).join("") : `<div class="empty">${t("noMatch")}</div>`);
+    bindShopLinks(el);
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function bindShopLinks(root) {
+  root.querySelectorAll("[data-shop]").forEach(c => c.onclick = () => location.hash = "#/shop/" + c.dataset.shop);
+}
+
+// ---------- Shop page & booking ----------
+function serviceRow(s) {
+  return `
+    <label class="service" style="text-transform:none;letter-spacing:0;font-size:1rem;color:var(--ink);margin:0">
+      <input type="checkbox" value="${s.id}" data-home="${s.availableAtHome}">
+      <div class="grow"><div>${esc(s.name)}</div><div class="muted">${t("min", { n: s.durationMinutes })}${s.availableAtHome ? " · " + t("atHomeOk") : ""}</div></div>
+      <div class="price">${money(s.price)}</div>
+    </label>`;
+}
+
+async function viewShop(id, showAll = false) {
+  $view.innerHTML = `<div class="empty">${t("loading")}</div>`;
+  let shop;
+  try { shop = await api("/api/shops/" + id); } catch (e) { $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+
+  const sel = { ids: new Set(), date: state.filters.date || today(1), atHome: false, slot: null };
+  // Men's and women's packages get their own sections at the top; other services are grouped by category.
+  // Browsing Men (or Women): a unisex shop only lists that side's services unless "show all" is tapped.
+  const audience = state.filters.shopType === "MEN" || state.filters.shopType === "WOMEN" ? state.filters.shopType : "";
+  const fits = new Set(categoriesFor(audience).map(c => c.code));
+  const visible = showAll || !audience ? shop.services : shop.services.filter(s => fits.has(s.category));
+  const hiddenCount = shop.services.length - visible.length;
+  const byCat = {};
+  visible.forEach(s => (byCat[s.category] ||= []).push(s));
+  const order = [...PACKAGES.filter(p => byCat[p]), ...Object.keys(byCat).filter(c => !PACKAGES.includes(c))];
+  const hoursToday = shop.workingHours.find(w => w.dayOfWeek === DAYS[(new Date().getDay() + 6) % 7]);
+
+  $view.innerHTML = `
+    <div class="card burgundy" style="margin-top:18px">
+      <div class="row between"><span class="tag sponsored">${label("shopType", shop.shopType)}</span>${ratingBadge(shop.averageRating, shop.reviewCount)}</div>
+      <h1 style="margin-top:10px">${esc(shop.name)}</h1>
+      <div class="muted" style="margin-top:4px">${esc(shop.address || "")}${shop.city ? ", " + esc(shop.city) : ""}</div>
+      <div class="row wrap" style="margin-top:12px;gap:8px">
+        <span class="tag">${hoursToday && !hoursToday.closed ? t("todayHours", { open: hoursToday.openTime.slice(0, 5), close: hoursToday.closeTime.slice(0, 5) }) : t("closedToday")}</span>
+        <span class="tag">${t("chairs", { n: shop.chairs })}</span>
+        ${shop.homeServiceAvailable ? `<span class="tag">${t("homeServiceFee", { fee: money(shop.homeServiceFee) })}</span>` : ""}
+      </div>
+      ${shop.description ? `<p style="margin:12px 0 0">${esc(shop.description)}</p>` : ""}
+      <div class="row" style="margin-top:12px;gap:8px">
+        ${shop.phone ? `<a class="btn small pinkbtn" href="tel:${esc(shop.phone)}" style="text-decoration:none">${t("call")}</a>` : ""}
+        <a class="btn small pinkbtn" target="_blank" rel="noopener" style="text-decoration:none" href="https://www.google.com/maps?q=${shop.latitude},${shop.longitude}">${t("directions")}</a>
+      </div>
+    </div>
+
+    <h2>${t("chooseServices")}</h2>
+    ${hiddenCount ? `<div class="muted" style="margin:-4px 0 10px">${t("showingFor", { who: label("shopType", audience) })} ·
+      <a href="#" id="show-all" style="color:var(--burgundy)">${t("showAllServices", { n: hiddenCount })}</a></div>` : ""}
+    ${order.map(cat => `
+      <div class="card ${PACKAGES.includes(cat) ? "package" : ""}">
+        <div class="eyebrow" style="margin-bottom:4px">${esc(catName(cat, byCat[cat][0].categoryName))}</div>
+        ${byCat[cat].map(serviceRow).join("")}
+      </div>`).join("") || `<div class="empty">${t("noServices")}</div>`}
+
+    <h2>${t("pickTime")}</h2>
+    <div class="card">
+      <input type="date" id="b-date" min="${today()}" value="${sel.date}">
+      ${shop.homeServiceAvailable ? `<label class="toggle"><input type="checkbox" id="b-home"> ${t("comeHome", { fee: money(shop.homeServiceFee) })}</label>
+        <div id="home-fields" hidden><label>${t("homeAddress")}</label><input id="b-addr" placeholder="${t("homeAddressPh")}"></div>` : ""}
+      <div id="slot-info" class="muted" style="margin:14px 0 10px">${t("selectService")}</div>
+      <div class="slots" id="slots"></div>
+    </div>
+
+    <div class="card sand">
+      <div class="row between"><div><div class="eyebrow">${t("total")}</div><div class="price" id="total" style="font-size:1.5rem">—</div></div>
+      <div class="muted end" id="when"></div></div>
+      <label>${t("notes")}</label>
+      <textarea id="b-notes" rows="2" placeholder="${t("notesPh")}"></textarea>
+      <button class="btn block" id="book" disabled>${t("book")}</button>
+      <details class="policy"><summary>${t("policyTitle")}</summary><p>${policyText()}</p></details>
+    </div>
+
+    <h2>${t("reviews")} ${shop.reviewCount ? `<span class="muted">${ratingBadge(shop.averageRating, shop.reviewCount)}</span>` : ""}</h2>
+    <div id="reviews"><div class="muted">${t("loading")}</div></div>`;
+
+  const refresh = async () => {
+    sel.slot = null;
+    document.getElementById("book").disabled = true;
+    document.getElementById("when").textContent = "";
+    const slotsEl = document.getElementById("slots"), info = document.getElementById("slot-info");
+    if (!sel.ids.size) { slotsEl.innerHTML = ""; info.textContent = t("selectService"); document.getElementById("total").textContent = "—"; return; }
+    if (sel.atHome && [...document.querySelectorAll(".service input:checked")].some(i => i.dataset.home !== "true")) {
+      slotsEl.innerHTML = ""; info.textContent = t("notAtHome"); return;
+    }
+    info.textContent = t("loadingTimes");
+    try {
+      const r = await api(`/api/shops/${id}/slots?date=${sel.date}&serviceIds=${[...sel.ids].join(",")}&atHome=${sel.atHome}`);
+      document.getElementById("total").textContent = money(r.totalPrice);
+      info.textContent = r.slots.length ? t("freeTimes", { min: r.totalDurationMinutes, n: r.slots.length }) : t("noTimes");
+      slotsEl.innerHTML = r.slots.map(s => `<button class="slot" data-start="${s.start}">${time(s.start)}</button>`).join("");
+      slotsEl.querySelectorAll(".slot").forEach(b => b.onclick = () => {
+        slotsEl.querySelectorAll(".slot").forEach(x => x.classList.toggle("on", x === b));
+        sel.slot = b.dataset.start;
+        document.getElementById("when").textContent = dateTime(sel.slot);
+        document.getElementById("book").disabled = false;
+      });
+    } catch (e) { info.textContent = e.message; slotsEl.innerHTML = ""; }
+  };
+
+  document.getElementById("show-all")?.addEventListener("click", e => { e.preventDefault(); viewShop(id, true); });
+  document.querySelectorAll(".service input").forEach(i => i.onchange = () => {
+    i.checked ? sel.ids.add(+i.value) : sel.ids.delete(+i.value); refresh();
+  });
+  document.getElementById("b-date").onchange = e => { sel.date = e.target.value; refresh(); };
+  const home = document.getElementById("b-home");
+  if (home) home.onchange = () => { sel.atHome = home.checked; document.getElementById("home-fields").hidden = !home.checked; refresh(); };
+
+  document.getElementById("book").onclick = async () => {
+    if (!state.token) { toast(t("loginToBook"), true); sessionStorage.setItem("after-login", location.hash); location.hash = "#/account"; return; }
+    try {
+      const b = await api("/api/bookings", { method: "POST", body: {
+        shopId: +id, serviceIds: [...sel.ids], startTime: sel.slot, atHome: sel.atHome,
+        homeAddress: sel.atHome ? val("b-addr") : null,
+        homeLatitude: sel.atHome ? state.location?.lat : null, homeLongitude: sel.atHome ? state.location?.lng : null,
+        notes: val("b-notes") || null } });
+      toast(t("booked", { when: dateTime(b.startTime) }));
+      location.hash = "#/bookings";
+    } catch (e) { toast(e.message, true); refresh(); }
+  };
+
+  loadReviews(id);
+}
+
+async function loadReviews(shopId) {
+  const el = document.getElementById("reviews");
+  try {
+    const list = await api(`/api/shops/${shopId}/reviews`);
+    el.innerHTML = list.length ? list.map(r => `
+      <div class="card">
+        <div class="row between"><b>${esc(r.customerName)}</b><span class="stars">${stars(r.rating)}</span></div>
+        ${r.comment ? `<p style="margin:6px 0 0">${esc(r.comment)}</p>` : ""}
+        <div class="muted" style="margin-top:4px">${new Date(r.createdAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })}</div>
+      </div>`).join("") : `<div class="muted">${t("noReviews")}</div>`;
+  } catch (e) { el.innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
+}
+
+// ---------- My bookings ----------
+const active = b => ["PENDING", "CONFIRMED"].includes(b.status);
+const stillRefundable = b => new Date() < new Date(b.freeCancellationUntil);
+
+function depositLine(b) {
+  const text = t("dep_" + b.depositStatus, { amount: money(b.depositAmount) });
+  return text && Number(b.depositAmount) > 0 ? `<div class="deposit ${b.depositStatus}">${text}</div>` : "";
+}
+
+async function viewBookings() {
+  if (!state.token) { return needLogin(t("loginWhy")); }
+  $view.innerHTML = `<h2>${t("myAppointments")}</h2><div id="list"><div class="empty">${t("loading")}</div></div>
+    <details class="policy card"><summary>${t("policyTitle")}</summary><p>${policyText()}</p></details>`;
+  try {
+    const list = await api("/api/bookings/mine");
+    document.getElementById("list").innerHTML = list.length ? list.map(b => `
+      <div class="card" id="booking-${b.id}">
+        <div class="row between"><h3>${esc(b.shopName)}</h3><span class="status ${b.status}">${label("status", b.status)}</span></div>
+        <div class="muted">${dateTime(b.startTime)} – ${time(b.endTime)}${b.atHome ? " · " + t("atHome") : ""}</div>
+        <div style="margin:8px 0">${b.services.map(s => esc(s.name)).join(" · ")}</div>
+        ${depositLine(b)}
+        ${active(b) && b.depositStatus === "PAID" ? `<div class="muted" style="margin-top:4px">${stillRefundable(b)
+          ? t("freeCancelUntil", { when: dateTime(b.freeCancellationUntil) }) : t("noRefundNow", { hours: REGION.freeCancellationHours })}</div>` : ""}
+        <div class="row between" style="margin-top:8px"><div class="price">${money(b.totalPrice)}</div>
+          <div class="row" style="gap:6px">
+            ${b.depositStatus === "DUE" && b.status === "CONFIRMED" ? `<a class="btn small" href="#/pay/${b.id}" style="text-decoration:none">${t("payDeposit")}</a>` : ""}
+            ${active(b) ? `<button class="btn small ghost" data-cancel="${b.id}">${t("cancel")}</button>` : ""}
+          </div>
+        </div>
+        ${b.status === "COMPLETED" ? (b.reviewRating
+          ? `<div class="muted" style="margin-top:8px">${t("yourRating")}: <span class="stars">${stars(b.reviewRating)}</span></div>`
+          : reviewForm(b.id)) : ""}
+      </div>`).join("") : `<div class="empty">${t("noAppointments")}<br><br><a class="btn" href="#/" style="text-decoration:none">${t("findBarber")}</a></div>`;
+
+    document.querySelectorAll("[data-cancel]").forEach(btn => btn.onclick = async () => {
+      const b = list.find(x => x.id === +btn.dataset.cancel);
+      const amount = money(b.depositAmount);
+      const msg = b.depositStatus !== "PAID" ? t("confirmCancel")
+        : stillRefundable(b) ? t("confirmCancelRefund", { amount })
+        : t("confirmCancelNoRefund", { amount, hours: REGION.freeCancellationHours });
+      if (!confirm(msg)) return;
+      try { await api(`/api/bookings/${b.id}/cancel`, { method: "POST" }); toast(t("cancelled")); viewBookings(); }
+      catch (e) { toast(e.message, true); }
+    });
+    bindReviewForms();
+    const focus = sessionStorage.getItem("focus-booking");
+    if (focus) { sessionStorage.removeItem("focus-booking"); document.getElementById("booking-" + focus)?.scrollIntoView({ block: "center" }); }
+  } catch (e) { document.getElementById("list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function reviewForm(bookingId) {
+  return `
+    <div class="review-form" data-review="${bookingId}">
+      <div class="eyebrow" style="margin-top:12px">${t("rateVisit")}</div>
+      <div class="star-pick" role="radiogroup">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" aria-label="${n}">☆</button>`).join("")}</div>
+      <textarea rows="2" placeholder="${t("commentPh")}" maxlength="2000"></textarea>
+      <button class="btn small" style="margin-top:8px">${t("sendReview")}</button>
+    </div>`;
+}
+
+function bindReviewForms() {
+  document.querySelectorAll("[data-review]").forEach(form => {
+    let rating = 0;
+    const btns = form.querySelectorAll("[data-star]");
+    btns.forEach(b => b.onclick = () => {
+      rating = +b.dataset.star;
+      btns.forEach(x => { const on = +x.dataset.star <= rating; x.textContent = on ? "★" : "☆"; x.classList.toggle("on", on); });
+    });
+    form.querySelector(".btn").onclick = async () => {
+      if (!rating) return toast(t("pickStars"), true);
+      try {
+        await api(`/api/bookings/${form.dataset.review}/review`, { method: "POST", body: { rating, comment: form.querySelector("textarea").value || null } });
+        toast(t("thanksReview")); viewBookings();
+      } catch (e) { toast(e.message, true); }
+    };
+  });
+}
+
+// ---------- Deposit payment ----------
+async function viewPay(id) {
+  if (!state.token) { return needLogin(t("loginWhy")); }
+  $view.innerHTML = `<div class="empty">${t("loading")}</div>`;
+  let b;
+  try { b = (await api("/api/bookings/mine")).find(x => x.id === +id); } catch (e) { $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!b || b.depositStatus !== "DUE" || b.status !== "CONFIRMED") {
+    $view.innerHTML = `<div class="empty">${b?.depositStatus === "PAID" ? t("paid") : t("nothingToPay")}<br><br>
+      <a class="btn" href="#/bookings" style="text-decoration:none">${t("navBookings")}</a></div>`;
+    return;
+  }
+  const methods = REGION.paymentMethods.filter(m => m !== "APPLE_PAY" || canApplePay());
+  $view.innerHTML = `
+    <h2>${t("payTitle")}</h2>
+    <div class="card burgundy">
+      <div class="muted">${t("payFor", { shop: esc(b.shopName), when: dateTime(b.startTime) })}</div>
+      <div class="eyebrow" style="margin-top:12px;color:var(--sand)">${t("payAmount", { percent: REGION.depositPercent, total: money(b.totalPrice) })}</div>
+      <div class="price" style="font-size:2rem;color:var(--creme)">${money(b.depositAmount)}</div>
+    </div>
+    ${REGION.paymentsEnabled ? `
+      <div class="card">
+        <div class="eyebrow">${t("payWith")}</div>
+        <div class="paymethods">${methods.map(m => `<button class="btn block paybtn ${m}" data-method="${m}">${t("pm_" + m)}</button>`).join("")}</div>
+        ${REGION.paymentProvider === "demo" ? `<div class="muted" style="margin-top:10px;text-align:center">${t("payDemo")}</div>` : ""}
+      </div>` : `<div class="card sand">${t("paymentsOff")}</div>`}
+    <div class="card sand"><div class="eyebrow">${t("policyTitle")}</div><p style="margin:6px 0 0">${policyText()}</p></div>`;
+
+  document.querySelectorAll("[data-method]").forEach(btn => btn.onclick = async () => {
+    document.querySelectorAll("[data-method]").forEach(x => x.disabled = true);
+    try {
+      await api(`/api/bookings/${b.id}/deposit`, { method: "POST", body: { method: btn.dataset.method } });
+      toast(t("paid"));
+      sessionStorage.setItem("focus-booking", b.id);
+      location.hash = "#/bookings";
+    } catch (e) {
+      toast(e.message, true);
+      document.querySelectorAll("[data-method]").forEach(x => x.disabled = false);
+    }
+  });
+}
+
+// Apple Pay only on Apple devices (Safari / the iOS app).
+function canApplePay() {
+  return /iPhone|iPad|Macintosh/.test(navigator.userAgent) || (isNative() && window.Capacitor.getPlatform() === "ios");
+}
+
+// ---------- Notifications ----------
+function notificationText(n) {
+  const vars = { shop: esc(n.shopName || ""), when: dateTime(n.bookingStart), amount: money(n.amount) };
+  vars.note = esc(n.note || "");
+  const key = n.type === "BOOKING_CANCELLED_BY_SHOP" && n.amount ? "n_BOOKING_CANCELLED_BY_SHOP_refund" : "n_" + n.type;
+  return t(key, vars);
+}
+
+async function viewNotifications() {
+  if (!state.token) { return needLogin(t("loginWhy")); }
+  $view.innerHTML = `<div class="row between"><h2>${t("notifications")}</h2><button class="btn small ghost" id="read-all">${t("markAllRead")}</button></div>
+    <div id="notes"><div class="empty">${t("loading")}</div></div>`;
+  document.getElementById("read-all").onclick = async () => {
+    await api("/api/notifications/read-all", { method: "POST" }); viewNotifications(); refreshBadge();
+  };
+  try {
+    const list = await api("/api/notifications");
+    document.getElementById("notes").innerHTML = list.length ? list.map(n => `
+      <div class="card clickable note ${n.read ? "" : "unread"}" data-note="${n.id}" data-type="${n.type}" data-booking="${n.bookingId ?? ""}">
+        <div>${notificationText(n)}</div>
+        <div class="row between" style="margin-top:6px">
+          <span class="muted">${new Date(n.createdAt).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+          ${n.type === "DEPOSIT_DUE" ? `<span class="tag dark">${t("payDeposit")}</span>` : n.type === "REVIEW_REQUEST" ? `<span class="tag">${t("rateVisit")}</span>` : ""}
+        </div>
+      </div>`).join("") : `<div class="empty">${t("noNotifications")}</div>`;
+    document.querySelectorAll("[data-note]").forEach(el => el.onclick = async () => {
+      try { await api(`/api/notifications/${el.dataset.note}/read`, { method: "POST" }); } catch { /* still navigate */ }
+      if (el.dataset.booking) sessionStorage.setItem("focus-booking", el.dataset.booking);
+      const type = el.dataset.type;
+      location.hash = type === "DEPOSIT_DUE" ? "#/pay/" + el.dataset.booking
+        : type === "VERIFICATION_SUBMITTED" ? "#/admin"
+        : type.startsWith("VERIFICATION_") ? "#/owner" : "#/bookings";
+    });
+  } catch (e) { document.getElementById("notes").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  refreshBadge();
+}
+
+function needLogin(why) {
+  $view.innerHTML = `<div class="empty"><h2>${t("loginTitle")}</h2><p>${esc(why)}</p><a class="btn" href="#/account" style="text-decoration:none">${t("loginOrRegister")}</a></div>`;
+}
+
+// ---------- Account ----------
+function languagePicker() {
+  return `<div class="tabs" id="langs">
+    <button data-l="en" class="${state.lang === "en" ? "on" : ""}">English</button>
+    <button data-l="ar" class="${state.lang === "ar" ? "on" : ""}">العربية</button></div>`;
+}
+function bindLanguagePicker() {
+  document.querySelectorAll("#langs button").forEach(b => b.onclick = () => setLanguage(b.dataset.l));
+}
+
+function viewAccount() {
+  if (state.user) {
+    $view.innerHTML = `
+      <div class="card" style="margin-top:18px">
+        <div class="eyebrow">${t("signedIn")}</div>
+        <h2 style="margin:.4rem 0 .2rem">${esc(state.user.fullName)}</h2>
+        <div class="muted"><bdi>@${esc(state.user.username || "")}</bdi> · ${esc(state.user.email)}${state.user.phone ? ` · <bdi>${esc(state.user.phone)}</bdi>` : ""}</div>
+        <div class="muted">${label("role", state.user.role)}</div>
+        <button class="btn block ghost" id="logout">${t("logout")}</button>
+      </div>
+      <h2>${t("language")}</h2>
+      ${languagePicker()}
+      <h2>${t("changePassword")}</h2>
+      <div class="card">
+        <label>${t("currentPassword")}</label><input id="pw-old" type="password" dir="ltr" autocomplete="current-password">
+        <label>${t("newPassword")}</label><input id="pw-new" type="password" dir="ltr" autocomplete="new-password" placeholder="${t("passwordPh")}">
+        <button class="btn block" id="pw-save">${t("changePassword")}</button>
+      </div>
+      <h2>${t("policyTitle")}</h2>
+      <div class="card sand"><p style="margin:0">${policyText()}</p></div>
+      <h2>${t("theme")}</h2>
+      <div class="palette">
+        <div style="background:var(--creme);border:1px solid var(--sand)">CREME <span class="hex">#EEE4DA</span></div>
+        <div style="background:var(--sand)">SAND <span class="hex">#D8C4AC</span></div>
+        <div style="background:var(--dusty-pink)">DUSTY PINK <span class="hex" style="color:var(--burgundy)">#C8A49F</span></div>
+        <div style="background:var(--burgundy);color:var(--creme)">BURGUNDY <span class="hex" style="color:var(--dusty-pink)">#4D0E13</span></div>
+      </div>`;
+    document.getElementById("logout").onclick = logout;
+    document.getElementById("pw-save").onclick = async () => {
+      try {
+        await api("/api/auth/password", { method: "POST", body: { currentPassword: val("pw-old"), newPassword: val("pw-new") } });
+        toast(t("passwordChanged"));
+        document.getElementById("pw-old").value = document.getElementById("pw-new").value = "";
+      } catch (e) { toast(e.message, true); }
+    };
+    bindLanguagePicker();
+    return;
+  }
+  let mode = "login";
+  const draw = () => {
+    $view.innerHTML = `
+      <div class="tabs"><button data-m="login" class="${mode === "login" ? "on" : ""}">${t("login")}</button><button data-m="register" class="${mode === "register" ? "on" : ""}">${t("register")}</button></div>
+      <div class="card" style="margin-top:14px">
+        ${mode === "register" ? `
+          <label>${t("iAm")}</label>
+          <div class="chips" id="roles">
+            <button class="chip on" data-r="CUSTOMER">${t("customer")}</button>
+            <button class="chip" data-r="SHOP_OWNER">${t("owner")}</button>
+          </div>
+          <label>${t("fullName")}</label><input id="a-name" autocomplete="name">
+          <label>${t("phone")}</label><input id="a-phone" type="tel" dir="ltr" autocomplete="tel" placeholder="01x xxxx xxxx">
+          <label>${t("username")}</label><input id="a-user" dir="ltr" autocomplete="username" autocapitalize="none" placeholder="${t("usernamePh")}">
+          <label>${t("email")}</label><input id="a-email" type="email" dir="ltr" autocomplete="email">`
+        : `<label>${t("loginId")}</label><input id="a-id" dir="ltr" autocomplete="username" autocapitalize="none">`}
+        <label>${t("password")}</label><input id="a-pass" type="password" dir="ltr" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "register" ? t("passwordPh") : ""}">
+        <button class="btn block" id="a-go">${mode === "login" ? t("login") : t("createAccount")}</button>
+      </div>
+      <div class="card sand">
+        <div class="eyebrow">${t("demoAccounts")}</div>
+        <div class="muted" style="margin-top:6px" dir="ltr">${t("demoHint")}</div>
+      </div>
+      ${languagePicker()}`;
+    document.querySelectorAll(".tabs:not(#langs) button").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+    bindLanguagePicker();
+    let role = "CUSTOMER";
+    document.querySelectorAll("#roles .chip").forEach(b => b.onclick = () => {
+      role = b.dataset.r; document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x === b));
+    });
+    document.getElementById("a-go").onclick = async () => {
+      try {
+        const auth = mode === "login"
+          ? await api("/api/auth/login", { method: "POST", body: { identifier: val("a-id").trim(), password: val("a-pass") } })
+          : await api("/api/auth/register", { method: "POST", body: { email: val("a-email"), password: val("a-pass"), fullName: val("a-name"),
+              phone: val("a-phone") || null, username: val("a-user").trim() || null, role } });
+        setSession(auth);
+        toast(t("welcome", { name: auth.user.fullName }));
+        const back = sessionStorage.getItem("after-login");
+        sessionStorage.removeItem("after-login");
+        location.hash = back || (auth.user.role === "CUSTOMER" ? "#/" : "#/owner");
+      } catch (e) { toast(e.message, true); }
+    };
+  };
+  draw();
+}
+
+// ---------- Owner dashboard ----------
+async function viewOwner() {
+  if (!state.user || state.user.role === "CUSTOMER") return needLogin(t("ownerWhy"));
+  $view.innerHTML = `<div class="empty">${t("loading")}</div>`;
+  let shops, verification;
+  try { [shops, verification] = await Promise.all([api("/api/owner/shops"), api("/api/owner/verification")]); }
+  catch (e) { $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if (!shops.length) return shopForm(null);
+  const verified = verification.status === "APPROVED";
+
+  const shopId = +(sessionStorage.getItem("owner-shop") || shops[0].id);
+  const shop = shops.find(s => s.id === shopId) || shops[0];
+  const day = sessionStorage.getItem("owner-day") || today();
+  // Only categories this shop may sell: a men's shop can't add women's packages and vice versa.
+  const allowed = state.categories.filter(c => c.audience === "UNISEX" || shop.shopType === "UNISEX" || c.audience === shop.shopType);
+  const services = shop.services.filter(s => s.active)
+    .sort((a, b) => PACKAGES.includes(b.category) - PACKAGES.includes(a.category));
+
+  $view.innerHTML = `
+    ${verified ? "" : verificationCard(verification)}
+    ${shops.length > 1 ? `<div class="chips" style="margin-top:16px">${shops.map(s => `<button class="chip ${s.id === shop.id ? "on" : ""}" data-sid="${s.id}">${esc(s.name)}</button>`).join("")}</div>` : ""}
+    <div class="card burgundy" style="margin-top:16px">
+      <div class="row between"><span class="tag sponsored">${!verified ? t("waitingId") : shop.active ? t("live") : t("hidden")}</span>
+        <span class="row" style="gap:8px">${ratingBadge(shop.averageRating, shop.reviewCount)}${shop.featured ? `<span class="tag">${t("sponsored")}</span>` : ""}</span></div>
+      <h1 style="margin-top:10px">${esc(shop.name)}</h1>
+      <div class="muted">${label("shopType", shop.shopType)} · ${esc(shop.city || "")} · ${t("chairs", { n: shop.chairs })} · ${t("servicesCount", { n: services.length })}</div>
+      <div class="row wrap" style="margin-top:12px;gap:8px">
+        <button class="btn small pinkbtn" id="edit">${t("editShop")}</button>
+        <button class="btn small pinkbtn" id="toggle">${shop.active ? t("hideShop") : t("goLive")}</button>
+        <button class="btn small pinkbtn" id="newshop">${t("addShop")}</button>
+      </div>
+    </div>
+
+    <h2>${t("appointments")}</h2>
+    <input type="date" id="o-day" value="${day}">
+    <div id="o-bookings" style="margin-top:10px"><div class="empty">${t("loading")}</div></div>
+
+    <h2>${t("services")}</h2>
+    <div class="card">${services.map(s => `
+      <div class="service" style="cursor:default">
+        <div class="grow"><div>${esc(s.name)}</div><div class="muted">${esc(catName(s.category, s.categoryName))} · ${t("min", { n: s.durationMinutes })}${s.availableAtHome ? " · " + t("homeService") : ""}</div></div>
+        <div class="price">${money(s.price)}</div>
+        <button class="btn small ghost" data-del="${s.id}">✕</button>
+      </div>`).join("") || `<div class="muted">${t("noServicesOwner")}</div>`}
+    </div>
+    <div class="card sand">
+      <div class="eyebrow">${t("addService")}</div>
+      <label>${t("category")}</label>
+      <select id="s-cat">${allowed.map(c => `<option value="${c.code}">${esc(catName(c.code, c.name))}</option>`).join("")}</select>
+      <div class="muted" id="s-pkg-hint" style="margin-top:6px" hidden>${t("packageHint")}</div>
+      <label>${t("name")}</label><input id="s-name" placeholder="${t("namePh")}">
+      <div class="grid2">
+        <div><label>${t("price")}</label><input id="s-price" type="number" min="0" inputmode="decimal"></div>
+        <div><label>${t("duration")}</label><input id="s-dur" type="number" min="5" max="600" step="5" value="30"></div>
+      </div>
+      <label class="toggle"><input type="checkbox" id="s-home"> ${t("availableHome")}</label>
+      <button class="btn block" id="s-add">${t("addService")}</button>
+    </div>
+
+    <h2>${t("openingHours")}</h2>
+    <div class="card" id="hours">
+      ${DAYS.map(d => { const w = shop.workingHours.find(x => x.dayOfWeek === d) || { closed: true }; return `
+        <div class="row" style="margin-bottom:8px" data-day="${d}">
+          <div style="width:64px" class="muted">${label("day", d)}</div>
+          <input type="time" class="h-open" value="${(w.openTime || "10:00").slice(0, 5)}" style="padding:8px 10px">
+          <input type="time" class="h-close" value="${(w.closeTime || "22:00").slice(0, 5)}" style="padding:8px 10px">
+          <label class="toggle" style="margin:0;white-space:nowrap"><input type="checkbox" class="h-closed" ${w.closed ? "checked" : ""}>${t("off")}</label>
+        </div>`; }).join("")}
+      <button class="btn block" id="h-save">${t("saveHours")}</button>
+    </div>`;
+
+  document.querySelectorAll("[data-sid]").forEach(b => b.onclick = () => { sessionStorage.setItem("owner-shop", b.dataset.sid); viewOwner(); });
+  document.getElementById("edit").onclick = () => shopForm(shop);
+  document.getElementById("newshop").onclick = () => shopForm(null);
+  document.getElementById("toggle").onclick = async () => {
+    await api(`/api/owner/shops/${shop.id}/active?value=${!shop.active}`, { method: "PATCH" }); viewOwner();
+  };
+  document.getElementById("o-day").onchange = e => { sessionStorage.setItem("owner-day", e.target.value); loadOwnerBookings(shop.id, e.target.value); };
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm(t("removeService"))) return;
+    await api(`/api/owner/shops/${shop.id}/services/${b.dataset.del}`, { method: "DELETE" }); viewOwner();
+  });
+  const cat = document.getElementById("s-cat");
+  cat.onchange = () => document.getElementById("s-pkg-hint").hidden = !PACKAGES.includes(cat.value);
+  cat.onchange();
+  document.getElementById("s-add").onclick = async () => {
+    try {
+      await api(`/api/owner/shops/${shop.id}/services`, { method: "POST", body: {
+        category: val("s-cat"), name: val("s-name"), price: +val("s-price"), durationMinutes: +val("s-dur"),
+        availableAtHome: document.getElementById("s-home").checked } });
+      toast(t("serviceAdded")); viewOwner();
+    } catch (e) { toast(e.message, true); }
+  };
+  document.getElementById("h-save").onclick = async () => {
+    const days = [...document.querySelectorAll("#hours [data-day]")].map(r => ({
+      dayOfWeek: r.dataset.day, openTime: r.querySelector(".h-open").value, closeTime: r.querySelector(".h-close").value,
+      closed: r.querySelector(".h-closed").checked }));
+    try { await api(`/api/owner/shops/${shop.id}/working-hours`, { method: "PUT", body: { days } }); toast(t("hoursSaved")); }
+    catch (e) { toast(e.message, true); }
+  };
+  bindVerificationForm();
+  loadOwnerBookings(shop.id, day);
+}
+
+// ---------- ID verification (owner side) ----------
+function verificationCard(v) {
+  if (v.status === "PENDING") {
+    return `<div class="card pink" style="margin-top:16px"><div class="eyebrow" style="color:var(--burgundy)">${t("idTitle")}</div>
+      <h3 style="margin-top:6px">${t("idPending")}</h3><div>${t("idPendingText")}</div></div>`;
+  }
+  return `
+    <div class="card pink" style="margin-top:16px" id="verify">
+      <div class="eyebrow" style="color:var(--burgundy)">${t("idTitle")}</div>
+      ${v.status === "REJECTED" ? `<h3 style="margin-top:6px">${t("idRejected")}</h3><div><b>${t("reason")}:</b> ${esc(v.rejectionReason)}</div>`
+        : `<h3 style="margin-top:6px">${t("idNeeded")}</h3>`}
+      <div style="margin-top:4px">${t("idWhy")}</div>
+      <label>${t("idNumber")}</label><input id="v-number" dir="ltr" inputmode="numeric" autocomplete="off">
+      <label>${t("idFront")}</label><input id="v-front" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+      <label>${t("idBack")}</label><input id="v-back" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+      <div class="muted" style="margin-top:6px;color:var(--burgundy)">${t("idPrivacy")}</div>
+      <button class="btn block" id="v-send">${t("idSend")}</button>
+    </div>`;
+}
+
+function bindVerificationForm() {
+  const send = document.getElementById("v-send");
+  if (!send) return;
+  send.onclick = async () => {
+    const front = document.getElementById("v-front").files[0], back = document.getElementById("v-back").files[0];
+    if (!front) return toast(t("idFrontMissing"), true);
+    if ([front, back].some(f => f && f.size > 5 * 1024 * 1024)) return toast(t("idTooBig"), true);
+    const form = new FormData();
+    form.append("idNumber", val("v-number"));
+    form.append("front", front);
+    if (back) form.append("back", back);
+    send.disabled = true;
+    try { await api("/api/owner/verification", { method: "POST", body: form }); toast(t("idSent")); viewOwner(); }
+    catch (e) { toast(e.message, true); send.disabled = false; }
+  };
+}
+
+// ---------- Admin: review shop owners' IDs ----------
+async function viewAdmin() {
+  if (!state.user || state.user.role !== "ADMIN") return needLogin(t("adminWhy"));
+  const status = sessionStorage.getItem("admin-tab") || "PENDING";
+  $view.innerHTML = `
+    <h2>${t("idReviews")}</h2>
+    <div class="tabs" id="vtabs">${["PENDING", "APPROVED", "REJECTED"].map(s =>
+      `<button data-s="${s}" class="${s === status ? "on" : ""}">${t("vs_" + s)}</button>`).join("")}</div>
+    <div id="vlist" style="margin-top:14px"><div class="empty">${t("loading")}</div></div>`;
+  document.querySelectorAll("#vtabs button").forEach(b => b.onclick = () => { sessionStorage.setItem("admin-tab", b.dataset.s); viewAdmin(); });
+  const el = document.getElementById("vlist");
+  try {
+    const list = await api("/api/admin/verifications?status=" + status);
+    el.innerHTML = list.length ? list.map(v => `
+      <div class="card" data-v="${v.id}">
+        <div class="row between"><h3>${esc(v.fullName)}</h3><span class="status">${t("vs_" + v.status)}</span></div>
+        <div class="muted" dir="ltr" style="text-align:start">${esc(v.email)}${v.phone ? " · " + esc(v.phone) : ""}</div>
+        <div style="margin-top:6px">${t("idNumber")}: <b dir="ltr">${esc(v.idNumber)}</b></div>
+        <div class="muted">${t("shopsLabel")}: ${v.shopNames.map(esc).join(", ") || "—"}</div>
+        <div class="muted">${t("submitted")}: ${new Date(v.submittedAt).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+        ${v.rejectionReason ? `<div class="muted">${t("reason")}: ${esc(v.rejectionReason)}</div>` : ""}
+        <div class="id-docs" id="docs-${v.id}">${v.documents.map(side =>
+          `<button class="btn small ghost" data-doc="${side}" data-vid="${v.id}">${t("side_" + side)}</button>`).join("")}</div>
+        ${v.status === "PENDING" ? `<div class="row wrap" style="gap:6px;margin-top:10px">
+          <button class="btn small" data-approve="${v.id}">${t("approve")}</button>
+          <button class="btn small ghost" data-reject="${v.id}">${t("reject")}</button></div>` : ""}
+      </div>`).join("") : `<div class="empty">${t("noVerifications")}</div>`;
+
+    // ID images need the admin's token, so fetch them as blobs instead of plain <img src>.
+    el.querySelectorAll("[data-doc]").forEach(btn => btn.onclick = async () => {
+      try {
+        const file = await api(`/api/admin/verifications/${btn.dataset.vid}/documents/${btn.dataset.doc}`, { blob: true });
+        const url = URL.createObjectURL(file);
+        const holder = document.createElement("div");
+        holder.className = "id-doc";
+        holder.innerHTML = file.type === "application/pdf"
+          ? `<a href="${url}" target="_blank" rel="noopener">${t("openPdf")}</a>`
+          : `<img src="${url}" alt="${t("side_" + btn.dataset.doc)}">`;
+        btn.replaceWith(holder);
+      } catch (e) { toast(e.message, true); }
+    });
+    el.querySelectorAll("[data-approve]").forEach(b => b.onclick = async () => {
+      if (!confirm(t("approveConfirm"))) return;
+      try { await api(`/api/admin/verifications/${b.dataset.approve}/approve`, { method: "POST" }); toast(t("approved")); viewAdmin(); }
+      catch (e) { toast(e.message, true); }
+    });
+    el.querySelectorAll("[data-reject]").forEach(b => b.onclick = async () => {
+      const reason = prompt(t("rejectPrompt"));
+      if (!reason || !reason.trim()) return;
+      try { await api(`/api/admin/verifications/${b.dataset.reject}/reject`, { method: "POST", body: { reason } }); toast(t("rejected")); viewAdmin(); }
+      catch (e) { toast(e.message, true); }
+    });
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+async function loadOwnerBookings(shopId, day) {
+  const el = document.getElementById("o-bookings");
+  try {
+    const list = await api(`/api/owner/shops/${shopId}/bookings?from=${day}&to=${day}`);
+    el.innerHTML = list.length ? list.map(b => `
+      <div class="card">
+        <div class="row between"><h3>${time(b.startTime)} – ${time(b.endTime)}</h3><span class="status ${b.status}">${label("status", b.status)}</span></div>
+        <div>${esc(b.customerName)} ${b.customerPhone ? `· <a href="tel:${esc(b.customerPhone)}" style="color:var(--burgundy)" dir="ltr">${esc(b.customerPhone)}</a>` : ""}</div>
+        <div class="muted">${b.services.map(s => esc(s.name)).join(" · ")} · ${money(b.totalPrice)}</div>
+        ${depositLine(b)}
+        ${b.atHome ? `<div class="muted">🏠 ${esc(b.homeAddress)}</div>` : ""}
+        ${b.notes ? `<div class="muted">“${esc(b.notes)}”</div>` : ""}
+        ${b.reviewRating ? `<div class="stars" style="margin-top:4px">${stars(b.reviewRating)}</div>` : ""}
+        ${active(b) ? `<div class="row wrap" style="gap:6px;margin-top:10px">
+          ${b.status === "PENDING" ? `<button class="btn small" data-st="CONFIRMED" data-b="${b.id}">${t("confirm")}</button>` : ""}
+          <button class="btn small pinkbtn" data-st="COMPLETED" data-b="${b.id}">${t("done")}</button>
+          <button class="btn small ghost" data-st="NO_SHOW" data-b="${b.id}">${t("noShow")}</button>
+          <button class="btn small ghost" data-st="CANCELLED" data-b="${b.id}">${t("cancel")}</button></div>` : ""}
+      </div>`).join("") : `<div class="empty">${t("noAppointmentsDay")}</div>`;
+    el.querySelectorAll("[data-st]").forEach(btn => btn.onclick = async () => {
+      try { await api(`/api/owner/bookings/${btn.dataset.b}/status`, { method: "PATCH", body: { status: btn.dataset.st } }); loadOwnerBookings(shopId, day); }
+      catch (e) { toast(e.message, true); }
+    });
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function shopForm(shop) {
+  const s = shop || { shopType: "MEN", chairs: 1, slotIntervalMinutes: 15, homeServiceFee: 0, homeServiceRadiusKm: 10,
+    timeZone: REGION.timeZone || "Africa/Cairo", city: REGION.defaultCity, latitude: "", longitude: "" };
+  $view.innerHTML = `
+    <h2>${shop ? t("editShopTitle") : t("registerShop")}</h2>
+    <div class="card">
+      <label>${t("shopName")}</label><input id="p-name" value="${esc(s.name)}" placeholder="We Care - Barber Workshop">
+      <label>${t("type")}</label>
+      <select id="p-type">${["MEN", "WOMEN", "UNISEX"].map(v => `<option value="${v}" ${s.shopType === v ? "selected" : ""}>${label("shopType", v)}</option>`).join("")}</select>
+      <label>${t("description")}</label><textarea id="p-desc" rows="2">${esc(s.description)}</textarea>
+      <label>${t("phone")}</label><input id="p-phone" type="tel" dir="ltr" value="${esc(s.phone)}" placeholder="${esc(REGION.phonePrefix)} 10 xxxx xxxx">
+      <label>${t("address")}</label><input id="p-addr" value="${esc(s.address)}">
+      <label>${t("city")}</label><input id="p-city" value="${esc(s.city)}">
+      <div class="grid2">
+        <div><label>${t("latitude")}</label><input id="p-lat" type="number" step="any" value="${s.latitude}"></div>
+        <div><label>${t("longitude")}</label><input id="p-lng" type="number" step="any" value="${s.longitude}"></div>
+      </div>
+      <button class="btn small ghost" id="p-here" style="margin-top:10px">${t("useLocation")}</button>
+      <div class="grid2">
+        <div><label>${t("chairs", { n: "" }).trim()}</label><input id="p-chairs" type="number" min="1" max="50" value="${s.chairs}"></div>
+        <div><label>${t("slotStep")}</label><select id="p-step">${[10, 15, 20, 30].map(n => `<option ${s.slotIntervalMinutes === n ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+      </div>
+      <label>${t("timeZone")}</label><input id="p-tz" dir="ltr" value="${esc(s.timeZone)}">
+      <label class="toggle"><input type="checkbox" id="p-home" ${s.homeServiceAvailable ? "checked" : ""}> ${t("offerHome")}</label>
+      <div class="grid2">
+        <div><label>${t("homeFee")}</label><input id="p-fee" type="number" min="0" value="${s.homeServiceFee}"></div>
+        <div><label>${t("area")}</label><input id="p-radius" type="number" min="0" value="${s.homeServiceRadiusKm}"></div>
+      </div>
+      <button class="btn block" id="p-save">${shop ? t("save") : t("registerShop")}</button>
+      ${shop ? `<button class="btn block ghost" id="p-cancel">${t("back")}</button>` : ""}
+    </div>`;
+  document.getElementById("p-here").onclick = async () => {
+    state.location = null;
+    const l = await getLocation();
+    document.getElementById("p-lat").value = l.lat.toFixed(6);
+    document.getElementById("p-lng").value = l.lng.toFixed(6);
+    if (l.demo) toast(t("locationDemo"), true);
+  };
+  if (shop) document.getElementById("p-cancel").onclick = viewOwner;
+  document.getElementById("p-save").onclick = async () => {
+    const body = {
+      name: val("p-name"), shopType: val("p-type"), description: val("p-desc"), phone: val("p-phone"),
+      address: val("p-addr"), city: val("p-city"), timeZone: val("p-tz") || null,
+      latitude: val("p-lat") === "" ? null : +val("p-lat"), longitude: val("p-lng") === "" ? null : +val("p-lng"),
+      chairs: +val("p-chairs"), slotIntervalMinutes: +val("p-step"),
+      homeServiceAvailable: document.getElementById("p-home").checked, homeServiceFee: +val("p-fee"), homeServiceRadiusKm: +val("p-radius"),
+    };
+    try {
+      const saved = await api(shop ? `/api/owner/shops/${shop.id}` : "/api/owner/shops", { method: shop ? "PUT" : "POST", body });
+      sessionStorage.setItem("owner-shop", saved.id);
+      toast(shop ? t("saved") : t("shopRegistered"));
+      viewOwner();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+// ---------- Ads ----------
+// Inside the iOS / Android app: real Google AdMob ads via @capacitor-community/admob.
+// On the web: a "featured shop" house ad in the same spot.
+const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+const nativeAds = {
+  cfg: null,
+  ready: false,
+  plugin() { return window.Capacitor?.Plugins?.AdMob; },
+  platform() { return window.Capacitor.getPlatform(); }, // "ios" | "android"
+
+  async init(cfg) {
+    const AdMob = this.plugin();
+    if (!AdMob || !cfg.enabled) return;
+    this.cfg = cfg;
+    try {
+      await AdMob.initialize({});
+      if (this.platform() === "ios") {
+        // Apple requires asking before using the advertising ID (App Tracking Transparency).
+        const { status } = await AdMob.trackingAuthorizationStatus();
+        if (status === "notDetermined") await AdMob.requestTrackingAuthorization();
+      }
+      const ios = this.platform() === "ios";
+      await AdMob.showBanner({
+        adId: ios ? cfg.iosBannerId : cfg.androidBannerId,
+        adSize: "ADAPTIVE_BANNER",
+        position: "BOTTOM_CENTER",
+        margin: 64, // sits above the bottom navigation bar
+      });
+      document.body.classList.add("has-native-banner");
+      this.ready = true;
+      this.prepareInterstitial();
+    } catch (e) { console.warn("AdMob init failed", e); }
+  },
+
+  async prepareInterstitial() {
+    const ios = this.platform() === "ios";
+    try { await this.plugin().prepareInterstitial({ adId: ios ? this.cfg.iosInterstitialId : this.cfg.androidInterstitialId }); }
+    catch (e) { console.warn("Interstitial not loaded", e); }
+  },
+
+  /** Full-screen ad every N searches (N comes from the server, so it can be tuned without an app update). */
+  async afterSearch(count) {
+    if (!this.ready || !this.cfg.interstitialEveryNSearches || count % this.cfg.interstitialEveryNSearches !== 0) return;
+    try { await this.plugin().showInterstitial(); } catch { /* not loaded yet */ }
+    this.prepareInterstitial();
+  },
+};
+
+async function loadAd() {
+  try {
+    const cfg = await api("/api/config/ads");
+    if (!cfg.enabled) return;
+    if (isNative()) return nativeAds.init(cfg);
+    const ad = document.getElementById("ad");
+    const featured = await api(`/api/shops/featured?lat=${REGION.defaultLat}&lng=${REGION.defaultLng}&limit=1`);
+    ad.innerHTML = featured.length
+      ? `<b>AD</b> ${t("adBook", { shop: esc(featured[0].name), price: money(featured[0].fromPrice) })}`
+      : `<b>AD</b> ${t("adYourAd")}`;
+    if (featured.length) { ad.style.cursor = "pointer"; ad.onclick = () => location.hash = "#/shop/" + featured[0].id; }
+    ad.hidden = false;
+  } catch { /* ads are optional */ }
+}
+
+// ---------- Router ----------
+async function route() {
+  const [, page, id] = location.hash.split("/");
+  renderChrome();
+  window.scrollTo(0, 0);
+  if (page === "shop" && id) return viewShop(id);
+  if (page === "pay" && id) return viewPay(id);
+  if (page === "bookings") return viewBookings();
+  if (page === "notifications") return viewNotifications();
+  if (page === "owner") return viewOwner();
+  if (page === "admin") return viewAdmin();
+  if (page === "account") return viewAccount();
+  return viewExplore();
+}
+
+(async function init() {
+  applyLanguage();
+  document.getElementById("lang").onclick = () => setLanguage(state.lang === "ar" ? "en" : "ar");
+  try {
+    const [categories, region] = await Promise.all([api("/api/catalog/categories"), api("/api/config/app")]);
+    state.categories = categories;
+    REGION = { ...REGION, ...region };
+  } catch { /* server down — keep defaults */ }
+  window.addEventListener("hashchange", route);
+  setInterval(refreshBadge, 60000);
+  loadAd();
+  route();
+})();

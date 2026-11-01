@@ -1,0 +1,43 @@
+# Local development:
+#   docker compose up -d db      -> PostgreSQL only, then run-wecare.bat (or mvnw spring-boot:run)
+#   docker compose up --build    -> PostgreSQL + the app in Docker, like on the server
+# Data is kept in the "wecare-db" volume. "docker compose down -v" wipes it.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wecare
+      POSTGRES_USER: wecare
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-wecare}
+    ports:
+      # 5433 on your PC, so it does not clash with a PostgreSQL installed directly on Windows (5432).
+      - "5433:5432"
+    volumes:
+      - wecare-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wecare -d wecare"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DATABASE_URL: jdbc:postgresql://db:5432/wecare
+      DATABASE_USER: wecare
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-wecare}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    ports:
+      - "8080:8080"
+
+volumes:
+  wecare-db:

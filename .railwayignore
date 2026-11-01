@@ -1,0 +1,5 @@
+# Not needed on the server (the mobile apps are built separately). Keeps `railway up` uploads small.
+mobile/
+target/
+.github/
+.vscode/

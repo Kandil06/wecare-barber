@@ -1,0 +1,130 @@
+# We Care – Barber Workshop (backend API)
+
+Spring Boot 3.5 REST API for a barber and salon booking app. The iOS and Android apps call this server.
+
+* Barbers and salon owners register their shop under their own name or brand, with a map location.
+* Owners add their services, each with its own price and **expected duration**, and set their opening hours and number of chairs.
+* Customers search by location, service category, budget (min/max price), shop type (men / women / unisex) and home service, then pick a **free slot** and book it.
+* Ads: AdMob unit IDs come from `/api/config/ads`. Paid "Sponsored" shops are listed first in search and in `/api/shops/featured`.
+
+## Web app and theme
+
+Open http://localhost:8080 for the mobile-first web app in [src/main/resources/static/](src/main/resources/static/). It covers search, booking, my bookings and the owner dashboard.
+
+The brand palette is Creme `#EEE4DA` (background), Sand `#D8C4AC` (surfaces), Dusty Pink `#C8A49F` (accent) and Burgundy `#4D0E13` (primary). Headings use Tenor Sans and body text uses Jost. The palette is defined in `app.css` and served at `GET /api/config/theme`, so the iOS and Android apps can use the same colours.
+
+## Market (Egypt)
+
+The app is set up for Egypt: prices in EGP, Cairo as the default map location, the `Africa/Cairo` time zone and `+20` phone numbers. These values are in `app.region` in `application.yml` and served at `GET /api/config/app`. To launch in another country, change that block. You don't need to change any code.
+
+## Run locally
+
+Requires Java 25 or newer and Docker Desktop (for the PostgreSQL database). Maven isn't needed because the wrapper downloads it. On Windows, `run-wecare.bat` does all of this for you (if Docker isn't running it falls back to the in-memory database and warns you).
+
+```bash
+docker compose up -d db       # PostgreSQL on localhost:5433 (db/user/password: wecare)
+./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
+./mvnw test                   # tests use a throwaway in-memory database, no Docker needed
+```
+
+Or run everything in Docker, like on the server: `docker compose up --build`.
+
+Data is kept in the `wecare-db` Docker volume, so it survives restarts. `docker compose down -v` wipes it. To try the app without Docker, use the in-memory profile (wiped on every restart, console at `/h2-console`): `mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=h2`.
+
+Database settings come from environment variables: `DATABASE_URL` (JDBC form, e.g. `jdbc:postgresql://localhost:5433/wecare`), `DATABASE_USER` and `DATABASE_PASSWORD`. Locally they default to the docker-compose database.
+
+Dev mode creates each demo account (and the two demo shops) if it's missing. Every demo account has the password `password123`:
+
+| Email | Role |
+|---|---|
+| admin@wecare.app | ADMIN |
+| barber@wecare.app | SHOP_OWNER (owns "We Care - Barber Workshop", featured, offers home service) |
+| salon@wecare.app | SHOP_OWNER (owns "Rose Beauty Salon", a women's salon) |
+| customer@wecare.app | CUSTOMER |
+
+## Production
+
+```bash
+docker build -t wecare-barber .
+docker run -p 8080:8080 \
+  -e DATABASE_URL=jdbc:postgresql://db:5432/wecare -e DATABASE_USER=wecare -e DATABASE_PASSWORD=... \
+  -e APP_JWT_SECRET=<long random string> wecare-barber
+```
+
+Before going to production:
+
+* Replace the AdMob **test** IDs in `application.yml` with your real IDs.
+* Set a strong `APP_JWT_SECRET`.
+* Serve the API over HTTPS.
+
+## API
+
+Send `Authorization: Bearer <token>` for any endpoint that requires login.
+
+### Auth
+| Method | Path | Body / notes |
+|---|---|---|
+| POST | `/api/auth/register` | `{email, password, fullName, username, phone, role}`. `username` is optional (made from the email if left out). Phones are stored in international form, so `010 0000 0003` becomes `+201000000003`. Set `role` to `CUSTOMER` (the default) or `SHOP_OWNER`. |
+| POST | `/api/auth/login` | `{identifier, password}`. `identifier` is an email, username or phone (local or international format). Returns `{token, user}` |
+| GET | `/api/auth/me` | |
+
+### Public (no login)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/catalog/categories?audience=MEN\|WOMEN` | Category list for the filter chips |
+| GET | `/api/shops/search` | `lat, lng, radiusKm, city, category, minPrice, maxPrice, shopType, homeService, date, onlyAvailable, sort=RECOMMENDED\|DISTANCE\|PRICE, page, size` |
+| GET | `/api/shops/featured?lat&lng` | Sponsored shops for the ad carousel |
+| GET | `/api/shops/{id}` | Shop page with services and opening hours |
+| GET | `/api/shops/{id}/reviews` | Ratings and comments, newest first |
+| GET | `/api/shops/{id}/slots?date=2026-11-01&serviceIds=1,4&atHome=false` | Free start times. The total duration is the sum of the chosen services' durations. |
+| GET | `/api/config/ads` | AdMob unit IDs |
+
+### Customer
+| Method | Path | Body |
+|---|---|---|
+| POST | `/api/bookings` | `{shopId, serviceIds:[..], startTime:"2026-11-01T10:00:00", atHome, homeAddress, homeLatitude, homeLongitude, notes}` |
+| GET | `/api/bookings/mine` | |
+| POST | `/api/bookings/{id}/cancel` | |
+| POST | `/api/bookings/{id}/deposit` | `{method: APPLE_PAY\|VISA\|WALLET}`. Allowed once the barber has confirmed |
+| POST | `/api/bookings/{id}/review` | `{rating: 1-5, comment}`. One per completed booking |
+| GET | `/api/notifications` | Inbox. Also `GET /unread-count`, `POST /{id}/read`, `POST /read-all` |
+
+### Shop owner (`SHOP_OWNER`)
+| Method | Path | Body |
+|---|---|---|
+| POST / GET | `/api/owner/shops` | `{name, description, shopType, phone, logoUrl, address, city, timeZone, latitude, longitude, chairs, slotIntervalMinutes, homeServiceAvailable, homeServiceFee, homeServiceRadiusKm}` |
+| PUT | `/api/owner/shops/{id}` | same as above |
+| PATCH | `/api/owner/shops/{id}/active?value=false` | Hide the shop from search |
+| PUT | `/api/owner/shops/{id}/working-hours` | `{days:[{dayOfWeek:"MONDAY", openTime:"10:00", closeTime:"22:00", closed:false}]}` |
+| POST | `/api/owner/shops/{id}/services` | `{category, name, description, price, durationMinutes, availableAtHome}` |
+| PUT / DELETE | `/api/owner/shops/{id}/services/{serviceId}` | |
+| GET | `/api/owner/shops/{id}/bookings?from=&to=` | Appointment book |
+| PATCH | `/api/owner/bookings/{id}/status` | `{status: CONFIRMED\|COMPLETED\|CANCELLED\|NO_SHOW}` |
+
+### Admin
+| Method | Path |
+|---|---|
+| PATCH | `/api/admin/shops/{id}/featured?value=true` | Turns paid promotion on or off for a shop |
+| GET | `/api/admin/verifications?status=PENDING\|APPROVED\|REJECTED` | Shop owners' ID submissions, oldest first |
+| GET | `/api/admin/verifications/{id}/documents/FRONT\|BACK` | The ID photo or PDF |
+| POST | `/api/admin/verifications/{id}/approve` | Owner's shops become visible to customers |
+| POST | `/api/admin/verifications/{id}/reject` | `{reason}`. The owner sees the reason and can send again |
+
+### Admin account and shop-owner ID checks
+
+Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters) as environment variables. The admin account is created the first time the server starts with them, and later restarts leave it alone, so you can change the password in the app (Account > Change password). Never put the real password in `application.yml` or git. Locally, you can set both in [run-wecare.bat](run-wecare.bat).
+
+A shop owner's shops are hidden from customers until the admin approves their ID. The owner uploads it from **My shop** (`GET/POST /api/owner/verification`, multipart: `idNumber`, `front`, optional `back`) and the admin reviews it in the **Admin** tab. Shops that existed before this feature stay hidden until their owner is verified.
+
+## Packages, deposits and the return policy
+
+* **Men's and women's packages** are the `MEN_PACKAGE` and `WOMEN_PACKAGE` categories. A men's shop can't add women's services or packages, and a women's shop can't add men's. A `UNISEX` shop can offer both. The app lists packages in their own section at the top of the shop page.
+* **Deposit:** when the barber confirms a booking, the customer gets a `DEPOSIT_DUE` notification asking them to pay `app.booking.deposit-percent` (20%) by Apple Pay, Visa or mobile wallet.
+* **Return policy:** the deposit is refunded only if the customer cancels at least `app.booking.free-cancellation-hours` (3) hours before the appointment. Later cancellations and no-shows are not refunded. If the shop cancels, the customer is always refunded.
+* **Payments:** dev uses a demo gateway that charges nothing (`app.payments.provider: demo`). To take real money, implement `PaymentGateway` for your provider (for example Paymob, which supports cards, Apple Pay and wallets in Egypt). Until you do, production shows customers that online payment isn't available.
+* **Reviews:** a customer can rate each completed booking once, from 1 to 5 stars. Ratings show in search results, on the shop page and in the owner dashboard, and search can sort by `RATING`.
+* **Arabic:** the web app switches between English and Arabic (right-to-left) from the header or the Account page. All UI text is in `static/i18n.js`. Error messages from the server are still in English.
+
+## How free slots work
+
+A shop has `chairs`, which is how many customers it can serve at once, and a `slotIntervalMinutes` step (15 by default). Candidate start times run from opening time in that step, and the chosen services must finish before closing time. A start time is free when, at every moment of the appointment, fewer active bookings (PENDING or CONFIRMED) overlap it than the shop has chairs. Times that have already passed in the shop's time zone are hidden. When a booking is created, the shop row is locked, so two customers can't take the last chair at the same time.

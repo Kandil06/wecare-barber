@@ -1,0 +1,20 @@
+{
+  "appId": "com.wecare.barber",
+  "appName": "We Care",
+  "webDir": "www",
+  "backgroundColor": "#EEE4DA",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#EEE4DA"
+  },
+  "android": {
+    "backgroundColor": "#EEE4DA"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#EEE4DA",
+      "showSpinner": false
+    }
+  }
+}

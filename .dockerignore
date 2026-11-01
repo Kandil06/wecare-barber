@@ -1,0 +1,8 @@
+# Only the Spring Boot server is built into the image.
+mobile/
+target/
+.github/
+.vscode/
+.idea/
+*.iml
+.git/

@@ -1,0 +1,19 @@
+package com.wecare.barber.domain;
+
+/** The apps build the message text from the type, in the user's language. */
+public enum NotificationType {
+    /** Barber confirmed: pay the deposit. */
+    DEPOSIT_DUE,
+    /** The shop cancelled the booking. */
+    BOOKING_CANCELLED_BY_SHOP,
+    /** Deposit returned after an early cancellation. */
+    DEPOSIT_REFUNDED,
+    /** Appointment done: leave a rating. */
+    REVIEW_REQUEST,
+    /** To admins: a shop owner sent their ID. */
+    VERIFICATION_SUBMITTED,
+    /** To the owner: ID approved, shops are now visible. */
+    VERIFICATION_APPROVED,
+    /** To the owner: ID rejected; the reason is in the note. */
+    VERIFICATION_REJECTED
+}

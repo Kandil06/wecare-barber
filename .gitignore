@@ -1,0 +1,27 @@
+# Build output
+target/
+build/
+node_modules/
+.gradle/
+
+# Secrets: passwords, keys and environment files never go to GitHub
+wecare-secrets.bat
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+local.properties
+
+# Editor and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs from tools
+*.log

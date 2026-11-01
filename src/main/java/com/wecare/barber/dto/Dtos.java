@@ -1,0 +1,255 @@
+package com.wecare.barber.dto;
+
+import com.wecare.barber.domain.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+
+/** Request / response bodies for the REST API. */
+public final class Dtos {
+
+    private Dtos() {
+    }
+
+    // ---------- Auth ----------
+
+    public record RegisterRequest(
+            @NotBlank @Email String email,
+            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotBlank String fullName,
+            /** Letters, digits, dot and underscore; must contain a letter so it can't be mistaken for a phone. */
+            @Pattern(regexp = "^(?=.*[A-Za-z])[A-Za-z0-9._]{3,30}$",
+                    message = "3-30 letters, digits, dots or underscores, with at least one letter") String username,
+            String phone,
+            /** CUSTOMER (default) or SHOP_OWNER. */
+            Role role) {
+    }
+
+    /** {@code identifier} is an email, username or phone number. {@code email} is kept for older app versions. */
+    public record LoginRequest(String identifier, String email, @NotBlank String password) {
+        public String resolvedIdentifier() {
+            return (identifier != null && !identifier.isBlank()) ? identifier : email;
+        }
+    }
+
+    public record AuthResponse(String token, UserResponse user) {
+    }
+
+    public record ChangePasswordRequest(@NotBlank String currentPassword,
+                                        @NotBlank @Size(min = 8, max = 100) String newPassword) {
+    }
+
+    // ---------- ID verification ----------
+
+    /** {@code documents} lists the uploaded sides (FRONT, BACK); fetch each from the admin document endpoint. */
+    public record VerificationResponse(Long id, Long userId, String fullName, String email, String phone,
+                                       String idNumber, VerificationStatus status, String rejectionReason,
+                                       Instant submittedAt, Instant reviewedAt, List<String> shopNames,
+                                       List<IdDocument.Side> documents) {
+    }
+
+    /** What an owner sees about their own check. */
+    public record MyVerificationResponse(VerificationStatus status, String rejectionReason, Instant submittedAt) {
+    }
+
+    public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
+    }
+
+    public record UserResponse(Long id, String email, String username, String fullName, String phone, Role role) {
+        public static UserResponse of(User u) {
+            return new UserResponse(u.getId(), u.getEmail(), u.getUsername(), u.getFullName(), u.getPhone(), u.getRole());
+        }
+    }
+
+    // ---------- Shop management ----------
+
+    public record ShopRequest(
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 2000) String description,
+            ShopType shopType,
+            String phone,
+            String logoUrl,
+            String address,
+            String city,
+            /** IANA zone such as "Africa/Cairo"; defaults to app.region.time-zone. */
+            String timeZone,
+            @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
+            @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude,
+            @Min(1) @Max(50) Integer chairs,
+            @Min(5) @Max(120) Integer slotIntervalMinutes,
+            Boolean homeServiceAvailable,
+            @DecimalMin("0") BigDecimal homeServiceFee,
+            @DecimalMin("0") Double homeServiceRadiusKm) {
+    }
+
+    public record WorkingHoursRequest(
+            @NotNull DayOfWeek dayOfWeek,
+            LocalTime openTime,
+            LocalTime closeTime,
+            boolean closed) {
+    }
+
+    public record WorkingHoursList(@NotNull @Valid List<WorkingHoursRequest> days) {
+    }
+
+    public record ServiceRequest(
+            @NotNull ServiceCategory category,
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 1000) String description,
+            @NotNull @DecimalMin("0") BigDecimal price,
+            /** Expected duration chosen by the shop. */
+            @NotNull @Min(5) @Max(600) Integer durationMinutes,
+            Boolean availableAtHome) {
+    }
+
+    public record BookingStatusRequest(@NotNull BookingStatus status) {
+    }
+
+    // ---------- Public views ----------
+
+    public record ServiceResponse(Long id, ServiceCategory category, String categoryName, String name,
+                                  String description, BigDecimal price, int durationMinutes,
+                                  boolean availableAtHome, boolean active) {
+        public static ServiceResponse of(ServiceOffering s) {
+            return new ServiceResponse(s.getId(), s.getCategory(), s.getCategory().getDisplayName(), s.getName(),
+                    s.getDescription(), s.getPrice(), s.getDurationMinutes(), s.isAvailableAtHome(), s.isActive());
+        }
+    }
+
+    public record WorkingHoursResponse(DayOfWeek dayOfWeek, LocalTime openTime, LocalTime closeTime, boolean closed) {
+        public static WorkingHoursResponse of(WorkingHours w) {
+            return new WorkingHoursResponse(w.getDayOfWeek(), w.getOpenTime(), w.getCloseTime(), w.isClosed());
+        }
+    }
+
+    public record ShopResponse(Long id, String name, String description, ShopType shopType, String phone,
+                               String logoUrl, String address, String city, String timeZone,
+                               double latitude, double longitude, int chairs, int slotIntervalMinutes,
+                               boolean homeServiceAvailable, BigDecimal homeServiceFee, double homeServiceRadiusKm,
+                               boolean featured, boolean active,
+                               double averageRating, int reviewCount,
+                               List<WorkingHoursResponse> workingHours, List<ServiceResponse> services) {
+        public static ShopResponse of(Shop s, boolean includeInactiveServices) {
+            return of(s, includeInactiveServices, 0.0, 0);
+        }
+
+        public static ShopResponse of(Shop s, boolean includeInactiveServices, double averageRating, int reviewCount) {
+            return new ShopResponse(s.getId(), s.getName(), s.getDescription(), s.getShopType(), s.getPhone(),
+                    s.getLogoUrl(), s.getAddress(), s.getCity(), s.getTimeZone(), s.getLatitude(), s.getLongitude(),
+                    s.getChairs(), s.getSlotIntervalMinutes(), s.isHomeServiceAvailable(), s.getHomeServiceFee(),
+                    s.getHomeServiceRadiusKm(), s.isFeatured(), s.isActive(),
+                    averageRating, reviewCount,
+                    s.getWorkingHours().stream().map(WorkingHoursResponse::of).toList(),
+                    s.getServices().stream()
+                            .filter(o -> includeInactiveServices || o.isActive())
+                            .map(ServiceResponse::of).toList());
+        }
+    }
+
+    /** One row in search results. */
+    public record ShopSearchResult(Long id, String name, ShopType shopType, String logoUrl, String address,
+                                   String city, double latitude, double longitude, Double distanceKm,
+                                   boolean homeServiceAvailable,
+                                   /** Cheapest matching service price (respects category / budget filters). */
+                                   BigDecimal fromPrice,
+                                   List<ServiceResponse> matchingServices,
+                                   /** Next free start time on the requested date (null if not requested / none). */
+                                   LocalDateTime nextFreeSlot,
+                                   /** Paid placement - the app should label it "Sponsored". */
+                                   boolean sponsored,
+                                   double averageRating, int reviewCount) {
+    }
+
+    public record Slot(LocalDateTime start, LocalDateTime end, int freeChairs) {
+    }
+
+    public record SlotsResponse(Long shopId, LocalDate date, int totalDurationMinutes, BigDecimal totalPrice,
+                                List<Slot> slots) {
+    }
+
+    public record CategoryResponse(ServiceCategory code, String name, ShopType audience, boolean isPackage) {
+        public static CategoryResponse of(ServiceCategory c) {
+            return new CategoryResponse(c, c.getDisplayName(), c.getAudience(), c.isPackage());
+        }
+    }
+
+    // ---------- Bookings ----------
+
+    public record CreateBookingRequest(
+            @NotNull Long shopId,
+            @NotEmpty List<Long> serviceIds,
+            @NotNull @Future LocalDateTime startTime,
+            boolean atHome,
+            String homeAddress,
+            Double homeLatitude,
+            Double homeLongitude,
+            @Size(max = 1000) String notes) {
+    }
+
+    public record BookingResponse(Long id, Long shopId, String shopName, Long customerId, String customerName,
+                                  String customerPhone, List<ServiceResponse> services, LocalDateTime startTime,
+                                  LocalDateTime endTime, BigDecimal totalPrice, BookingStatus status, boolean atHome,
+                                  String homeAddress, String notes,
+                                  BigDecimal depositAmount, DepositStatus depositStatus, PaymentMethod paymentMethod,
+                                  /** Cancel before this time (shop local time) to get the deposit back. */
+                                  LocalDateTime freeCancellationUntil,
+                                  /** Deposit kept by the shop after a late cancellation or no-show. */
+                                  BigDecimal cancellationFee,
+                                  /** The customer's star rating, or null if not reviewed yet. */
+                                  Integer reviewRating) {
+        public static BookingResponse of(Booking b, int freeCancellationHours) {
+            return new BookingResponse(b.getId(), b.getShop().getId(), b.getShop().getName(),
+                    b.getCustomer().getId(), b.getCustomer().getFullName(), b.getCustomer().getPhone(),
+                    b.getServices().stream().map(ServiceResponse::of).toList(),
+                    b.getStartTime(), b.getEndTime(), b.getTotalPrice(), b.getStatus(), b.isAtHome(),
+                    b.getHomeAddress(), b.getNotes(),
+                    b.getDepositAmount(), b.getDepositStatus(), b.getPaymentMethod(),
+                    b.getStartTime() == null ? null : b.getStartTime().minusHours(freeCancellationHours),
+                    b.getCancellationFee(),
+                    b.getReview() == null ? null : b.getReview().getRating());
+        }
+    }
+
+    public record PayDepositRequest(@NotNull PaymentMethod method) {
+    }
+
+    public record ReviewRequest(@NotNull @Min(1) @Max(5) Integer rating, @Size(max = 2000) String comment) {
+    }
+
+    /** Only the reviewer's first name is shown publicly. */
+    public record ReviewResponse(Long id, Long shopId, String customerName, int rating, String comment,
+                                 Instant createdAt) {
+        public static ReviewResponse of(Review r) {
+            String name = r.getCustomer().getFullName().trim().split("\\s+", 2)[0];
+            return new ReviewResponse(r.getId(), r.getShop().getId(), name, r.getRating(), r.getComment(),
+                    r.getCreatedAt());
+        }
+    }
+
+    // ---------- Notifications ----------
+
+    public record NotificationResponse(Long id, NotificationType type, Long bookingId, String shopName,
+                                       LocalDateTime bookingStart, BigDecimal amount, String note, boolean read,
+                                       Instant createdAt) {
+        public static NotificationResponse of(Notification n) {
+            Booking b = n.getBooking();
+            return new NotificationResponse(n.getId(), n.getType(), b == null ? null : b.getId(),
+                    b == null ? null : b.getShop().getName(), b == null ? null : b.getStartTime(),
+                    n.getAmount(), n.getNote(), n.isRead(), n.getCreatedAt());
+        }
+    }
+
+    // ---------- Ads ----------
+
+    /** Ad unit IDs the mobile apps load at startup, so they can be changed without an app-store release. */
+    public record AdConfigResponse(boolean enabled, String androidBannerId, String androidInterstitialId,
+                                   String iosBannerId, String iosInterstitialId, int interstitialEveryNSearches) {
+    }
+}

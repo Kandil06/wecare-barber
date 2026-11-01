@@ -1,0 +1,181 @@
+package com.wecare.barber.service;
+
+import com.wecare.barber.domain.*;
+import com.wecare.barber.dto.Dtos.*;
+import com.wecare.barber.repo.BookingRepository;
+import com.wecare.barber.repo.ReviewRepository;
+import com.wecare.barber.repo.ServiceOfferingRepository;
+import com.wecare.barber.repo.ShopRepository;
+import com.wecare.barber.repo.UserRepository;
+import com.wecare.barber.security.AuthUser;
+import com.wecare.barber.web.ApiException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.List;
+
+@Service
+public class BookingService {
+
+    private final ShopRepository shops;
+    private final ServiceOfferingRepository offerings;
+    private final BookingRepository bookings;
+    private final ReviewRepository reviews;
+    private final UserRepository users;
+    private final AvailabilityService availability;
+    private final BookingPolicy policy;
+    private final DepositService deposits;
+
+    public BookingService(ShopRepository shops, ServiceOfferingRepository offerings, BookingRepository bookings,
+                          ReviewRepository reviews, UserRepository users, AvailabilityService availability,
+                          BookingPolicy policy, DepositService deposits) {
+        this.shops = shops;
+        this.offerings = offerings;
+        this.bookings = bookings;
+        this.reviews = reviews;
+        this.users = users;
+        this.availability = availability;
+        this.policy = policy;
+        this.deposits = deposits;
+    }
+
+    @Transactional(readOnly = true)
+    public ShopResponse shopDetails(Long shopId) {
+        Shop shop = shops.findById(shopId).filter(Shop::isListed).orElseThrow(() -> ApiException.notFound("Shop"));
+        var rating = reviews.ratingsFor(List.of(shopId)).getOrDefault(shopId, ReviewRepository.Rating.NONE);
+        return ShopResponse.of(shop, false, rating.average(), rating.count());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReviewResponse> reviews(Long shopId) {
+        shops.findById(shopId).filter(Shop::isListed).orElseThrow(() -> ApiException.notFound("Shop"));
+        return reviews.findByShopIdOrderByCreatedAtDesc(shopId).stream().map(ReviewResponse::of).toList();
+    }
+
+    /** Only the customer, only after the appointment is completed, and once per booking. */
+    @Transactional
+    public ReviewResponse addReview(AuthUser caller, Long bookingId, ReviewRequest req) {
+        Booking b = ownBooking(caller, bookingId);
+        if (b.getStatus() != BookingStatus.COMPLETED) {
+            throw ApiException.badRequest("You can rate a booking once the appointment is completed");
+        }
+        if (reviews.existsByBookingId(bookingId)) {
+            throw ApiException.conflict("You have already rated this booking");
+        }
+        String comment = req.comment() == null || req.comment().isBlank() ? null : req.comment().trim();
+        return ReviewResponse.of(reviews.save(new Review(b, req.rating(), comment)));
+    }
+
+    /** Free start times for the chosen services on a date (total duration = sum of service durations). */
+    @Transactional(readOnly = true)
+    public SlotsResponse slots(Long shopId, LocalDate date, List<Long> serviceIds, boolean atHome) {
+        Shop shop = shops.findById(shopId).filter(Shop::isListed).orElseThrow(() -> ApiException.notFound("Shop"));
+        List<ServiceOffering> chosen = resolveServices(shop, serviceIds, atHome);
+        int duration = chosen.stream().mapToInt(ServiceOffering::getDurationMinutes).sum();
+        return new SlotsResponse(shopId, date, duration, total(shop, chosen, atHome),
+                availability.freeSlots(shop, date, duration));
+    }
+
+    @Transactional
+    public BookingResponse create(AuthUser caller, CreateBookingRequest req) {
+        // Row lock on the shop: concurrent bookings for the same shop are checked one at a time.
+        Shop shop = shops.findByIdForUpdate(req.shopId()).filter(Shop::isListed)
+                .orElseThrow(() -> ApiException.notFound("Shop"));
+        List<ServiceOffering> chosen = resolveServices(shop, req.serviceIds(), req.atHome());
+
+        if (req.atHome()) {
+            if (req.homeAddress() == null || req.homeAddress().isBlank()) {
+                throw ApiException.badRequest("homeAddress is required for home service");
+            }
+            if (req.homeLatitude() != null && req.homeLongitude() != null
+                    && SearchService.haversineKm(shop.getLatitude(), shop.getLongitude(),
+                    req.homeLatitude(), req.homeLongitude()) > shop.getHomeServiceRadiusKm()) {
+                throw ApiException.badRequest("Address is outside this shop's home-service area");
+            }
+        }
+
+        int duration = chosen.stream().mapToInt(ServiceOffering::getDurationMinutes).sum();
+        if (!availability.isFree(shop, req.startTime(), duration)) {
+            throw ApiException.conflict("That time is no longer available, please choose another slot");
+        }
+
+        User customer = users.findById(caller.id()).orElseThrow(() -> ApiException.notFound("User"));
+        Booking b = new Booking(shop, customer);
+        b.getServices().addAll(chosen);
+        b.setStartTime(req.startTime());
+        b.setEndTime(req.startTime().plusMinutes(duration));
+        b.setTotalPrice(total(shop, chosen, req.atHome()));
+        b.setAtHome(req.atHome());
+        b.setHomeAddress(req.homeAddress());
+        b.setHomeLatitude(req.homeLatitude());
+        b.setHomeLongitude(req.homeLongitude());
+        b.setNotes(req.notes());
+        // Due only after the barber confirms (see DepositService.requestDeposit).
+        b.setDepositAmount(policy.deposit(b.getTotalPrice()));
+        return response(bookings.save(b));
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingResponse> mine(AuthUser caller) {
+        return bookings.findByCustomerIdOrderByStartTimeDesc(caller.id()).stream().map(this::response).toList();
+    }
+
+    @Transactional
+    public BookingResponse cancel(AuthUser caller, Long bookingId) {
+        Booking b = ownBooking(caller, bookingId);
+        if (!b.getStatus().blocksSlot()) {
+            throw ApiException.badRequest("Booking is already " + b.getStatus());
+        }
+        deposits.onCustomerCancel(b);
+        b.setStatus(BookingStatus.CANCELLED);
+        return response(b);
+    }
+
+    @Transactional
+    public BookingResponse payDeposit(AuthUser caller, Long bookingId, PaymentMethod method) {
+        Booking b = bookings.findByIdForUpdate(bookingId)
+                .filter(x -> x.getCustomer().getId().equals(caller.id()))
+                .orElseThrow(() -> ApiException.notFound("Booking"));
+        deposits.pay(b, method);
+        return response(b);
+    }
+
+    private Booking ownBooking(AuthUser caller, Long bookingId) {
+        return bookings.findById(bookingId)
+                .filter(b -> b.getCustomer().getId().equals(caller.id()))
+                .orElseThrow(() -> ApiException.notFound("Booking"));
+    }
+
+    private BookingResponse response(Booking b) {
+        return BookingResponse.of(b, policy.freeCancellationHours());
+    }
+
+    private List<ServiceOffering> resolveServices(Shop shop, List<Long> serviceIds, boolean atHome) {
+        if (serviceIds == null || serviceIds.isEmpty()) {
+            throw ApiException.badRequest("Choose at least one service");
+        }
+        var ids = new LinkedHashSet<>(serviceIds);
+        List<ServiceOffering> chosen = offerings.findByShopIdAndIdIn(shop.getId(), ids).stream()
+                .filter(ServiceOffering::isActive).toList();
+        if (chosen.size() != ids.size()) {
+            throw ApiException.badRequest("One or more services are not offered by this shop");
+        }
+        if (atHome) {
+            if (!shop.isHomeServiceAvailable()) {
+                throw ApiException.badRequest("This shop does not offer home service");
+            }
+            if (chosen.stream().anyMatch(o -> !o.isAvailableAtHome())) {
+                throw ApiException.badRequest("Some selected services are not available at home");
+            }
+        }
+        return chosen;
+    }
+
+    private static BigDecimal total(Shop shop, List<ServiceOffering> chosen, boolean atHome) {
+        BigDecimal sum = chosen.stream().map(ServiceOffering::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return atHome ? sum.add(shop.getHomeServiceFee()) : sum;
+    }
+}

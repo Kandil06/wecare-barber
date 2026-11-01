@@ -1,0 +1,121 @@
+spring:
+  application:
+    name: wecare-barber
+  profiles:
+    default: dev
+  # PostgreSQL in every profile except "h2" (used by the tests).
+  # Locally, start the database with:  docker compose up -d db  (port 5433, so it never clashes
+  # with a PostgreSQL installed directly on Windows, which uses 5432).
+  # On the server, set DATABASE_URL / DATABASE_USER / DATABASE_PASSWORD.
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/wecare}
+    username: ${DATABASE_USER:wecare}
+    password: ${DATABASE_PASSWORD:wecare}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Creates and updates tables to match the entities, never drops data.
+      # Switch to "validate" + Flyway migrations once the schema settles.
+      ddl-auto: update
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  servlet:
+    multipart:
+      # ID photos for shop-owner verification (5 MB each, front + back)
+      max-file-size: 5MB
+      max-request-size: 11MB
+
+server:
+  port: ${PORT:8080}
+
+app:
+  # Market settings. The apps read these from /api/config/app.
+  region:
+    country: EG
+    currency: EGP
+    currency-label: "EGP"        # the web app shows "ج.م" when the language is Arabic
+    phone-prefix: "+20"
+    time-zone: Africa/Cairo
+    default-city: Cairo
+    default-lat: 30.0444
+    default-lng: 31.2357
+  cors:
+    # capacitor://localhost = iOS app, https://localhost = Android app
+    allowed-origins: capacitor://localhost,https://localhost,http://localhost
+  admin:
+    # The platform admin account, created at startup if no account has this email.
+    # Set these as environment variables; never write the real password in this file.
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+  booking:
+    # Return policy: the deposit is refunded only if the customer cancels at least this many hours
+    # before the appointment. Later cancellations and no-shows get no money back.
+    free-cancellation-hours: 3
+    # Deposit the customer pays after the barber confirms, as a percentage of the booking total.
+    deposit-percent: 20
+  jwt:
+    # Override in production with a long random value: APP_JWT_SECRET
+    secret: ${APP_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    ttl: P30D
+  ads:
+    enabled: true
+    # Defaults are Google's public TEST ad unit IDs. In production set the ADMOB_* environment variables.
+    android-banner-id: ${ADMOB_ANDROID_BANNER_ID:ca-app-pub-3940256099942544/6300978111}
+    android-interstitial-id: ${ADMOB_ANDROID_INTERSTITIAL_ID:ca-app-pub-3940256099942544/1033173712}
+    ios-banner-id: ${ADMOB_IOS_BANNER_ID:ca-app-pub-3940256099942544/2934735716}
+    ios-interstitial-id: ${ADMOB_IOS_INTERSTITIAL_ID:ca-app-pub-3940256099942544/4411468910}
+    interstitial-every-n-searches: ${ADMOB_INTERSTITIAL_EVERY_N_SEARCHES:5}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+app:
+  # Creates the demo accounts and shops if they are missing (safe to leave on: existing data is kept).
+  seed-demo-data: ${SEED_DEMO_DATA:true}
+  payments:
+    # "demo" approves every payment without charging anything. Never use it in production.
+    provider: demo
+
+---
+# In-memory database for the automated tests (and a quick look without Docker:
+# mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=h2). Everything is wiped on restart.
+spring:
+  config:
+    activate:
+      on-profile: h2
+  datasource:
+    url: jdbc:h2:mem:wecare;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+app:
+  seed-demo-data: true
+  payments:
+    provider: demo
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    # No default password in production: the app won't start until DATABASE_PASSWORD is set.
+    password: ${DATABASE_PASSWORD}
+
+app:
+  # Set SEED_DEMO_DATA=true once to create the demo accounts (useful for App Store / Play review).
+  seed-demo-data: ${SEED_DEMO_DATA:false}
+  payments:
+    # No real provider is built in yet: until one is added (see PaymentGateway) the deposit
+    # button tells customers online payment isn't available.
+    provider: ${PAYMENT_PROVIDER:none}
