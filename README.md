@@ -44,6 +44,10 @@ Dev mode creates each demo account (and the two demo shops) if it's missing. Eve
 
 ## Production
 
+To put the app online at your own domain with HTTPS, automatic restarts and nightly backups, follow [deploy/PUBLISH-GUIDE.md](deploy/PUBLISH-GUIDE.md). In short: double-click `deploy\publish.bat` and give it the server's IP.
+
+To run the image by hand instead:
+
 ```bash
 docker build -t wecare-barber .
 docker run -p 8080:8080 \

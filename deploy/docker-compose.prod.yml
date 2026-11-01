@@ -1,0 +1,119 @@
+# Production stack for the server (Hetzner). Started by server-deploy.sh, you don't run it by hand.
+#
+#   caddy   -> the only thing open to the internet (ports 80/443). Gets a free HTTPS
+#              certificate for your domain and renews it automatically.
+#   app     -> the Spring Boot app, reachable only through Caddy.
+#   db      -> PostgreSQL, not reachable from the internet at all.
+#   backup  -> dumps the database every day into /opt/wecare/backups (keeps 14 days).
+#   autoheal-> restarts the app if it stops answering (crashes are already restarted by Docker).
+#
+# Secrets come from deploy/.env on the server (created by server-deploy.sh, never uploaded).
+name: wecare
+
+x-logging: &logging
+  # Without a limit, logs grow until the disk is full and the server stops working.
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    <<: *logging
+    environment:
+      POSTGRES_DB: wecare
+      POSTGRES_USER: wecare
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in deploy/.env}
+      TZ: Africa/Cairo
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wecare -d wecare"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: wecare-app:latest
+    restart: unless-stopped
+    <<: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DATABASE_URL: jdbc:postgresql://db:5432/wecare
+      DATABASE_USER: wecare
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET in deploy/.env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      # The app sits behind Caddy, so trust its X-Forwarded-* headers (real https URL and client IP).
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Use at most 60% of the container's memory for Java, so the server never runs out.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      TZ: Africa/Cairo
+    mem_limit: 1800m
+    labels:
+      autoheal: "true"
+    healthcheck:
+      # The image has no curl, so this asks the app for /api/config/app with plain bash.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/config/app HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    <<: *logging
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    <<: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DATABASE_PASSWORD}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: Africa/Cairo
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ../backups:/backups
+    entrypoint: ["sh", "/backup.sh"]
+
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    restart: unless-stopped
+    <<: *logging
+    environment:
+      AUTOHEAL_INTERVAL: 30
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:
