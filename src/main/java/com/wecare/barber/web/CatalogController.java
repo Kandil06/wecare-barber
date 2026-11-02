@@ -58,7 +58,8 @@ public class CatalogController {
                                          @Value("${app.region.default-city}") String city,
                                          @Value("${app.region.default-lat}") double lat,
                                          @Value("${app.region.default-lng}") double lng,
-                                         @Value("${app.payments.provider:none}") String paymentProvider) {
+                                         @Value("${app.payments.provider:none}") String paymentProvider,
+                                         @Value("${app.show-demo-accounts:false}") boolean showDemoAccounts) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("country", country);
         m.put("currency", currency);
@@ -76,6 +77,8 @@ public class CatalogController {
         m.put("paymentsEnabled", paymentsEnabled);
         m.put("paymentProvider", paymentProvider);
         m.put("paymentMethods", Arrays.stream(PaymentMethod.values()).map(Enum::name).toList());
+        // The login screen lists the demo logins only when this is on (local development).
+        m.put("showDemoAccounts", showDemoAccounts);
         return m;
     }
 

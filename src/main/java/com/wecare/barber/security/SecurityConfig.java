@@ -40,7 +40,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/shops/**", "/api/catalog/**", "/api/config/**").permitAll()
                         .requestMatchers("/h2-console/**", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/*.css", "/*.js", "/favicon.ico").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/*.html", "/*.css", "/*.js", "/favicon.ico").permitAll()
                         .requestMatchers("/api/owner/**").hasAnyRole("SHOP_OWNER", "ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

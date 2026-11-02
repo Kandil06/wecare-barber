@@ -100,6 +100,13 @@ const I18N = {
     noVerifications: "Nothing here.",
     changePassword: "Change password", currentPassword: "Current password", newPassword: "New password",
     passwordChanged: "Password changed",
+    legalTitle: "Privacy", privacyLink: "Privacy policy",
+    deleteTitle: "Delete account",
+    deleteInfo: "This permanently erases your name, email, phone, password and notifications. If you own a shop, your ID photos are deleted and your shops are hidden. Open bookings are cancelled using the return policy. This can't be undone.",
+    deleteOwnerInfo: "Your shops will be hidden and their customers' open bookings cancelled and refunded.",
+    deletePasswordLabel: "Type your password to confirm",
+    deleteBtn: "Delete my account", deleteConfirm: "Delete your We Care account for good? This can't be undone.",
+    deleteDone: "Your account has been deleted.", deleteAdminNo: "Admin accounts can't be deleted here.",
   },
 
   ar: {
@@ -201,6 +208,13 @@ const I18N = {
     noVerifications: "لا يوجد شيء هنا.",
     changePassword: "تغيير كلمة المرور", currentPassword: "كلمة المرور الحالية", newPassword: "كلمة المرور الجديدة",
     passwordChanged: "تم تغيير كلمة المرور",
+    legalTitle: "الخصوصية", privacyLink: "سياسة الخصوصية",
+    deleteTitle: "حذف الحساب",
+    deleteInfo: "سيتم حذف اسمك وبريدك الإلكتروني ورقم هاتفك وكلمة المرور والإشعارات نهائيًا. إذا كنت صاحب محل، تُحذف صور بطاقتك ويتم إخفاء محلاتك. تُلغى الحجوزات المفتوحة حسب سياسة الاسترداد. لا يمكن التراجع عن ذلك.",
+    deleteOwnerInfo: "سيتم إخفاء محلاتك وإلغاء الحجوزات المفتوحة لعملائها واسترداد عرابينهم.",
+    deletePasswordLabel: "اكتب كلمة المرور للتأكيد",
+    deleteBtn: "حذف حسابي", deleteConfirm: "هل تريد حذف حسابك في We Care نهائيًا؟ لا يمكن التراجع عن ذلك.",
+    deleteDone: "تم حذف حسابك.", deleteAdminNo: "لا يمكن حذف حسابات الإدارة من هنا.",
   },
 };
 

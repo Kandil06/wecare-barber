@@ -136,8 +136,10 @@ With Hetzner backups (step 3) too, you have three copies.
 * **publish.bat says "Upload failed":** check the IP, and that `ssh root@IP` works (step 5).
 * **"The app hasn't reported healthy yet":** run `docker logs --tail 100 wecare-app-1` and send
   me the last lines.
-* **Demo accounts for App Store / Play review:** set `SEED_DEMO_DATA=true` in `.env`, run publish
-  once, then set it back to `false`.
+* **Demo accounts for App Store / Play review:** set `SEED_DEMO_DATA=true` and a `DEMO_PASSWORD` in
+  `.env`, run publish once, then set `SEED_DEMO_DATA` back to `false`. This creates
+  `customer@wecare.app`, `barber@wecare.app` and `salon@wecare.app` with that password (no admin
+  account in production). Give the reviewers `customer@wecare.app` and the password.
 
 ## Later
 

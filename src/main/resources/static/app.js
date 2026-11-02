@@ -1,7 +1,7 @@
 // We Care — mobile web client for the booking API.
 // Market defaults (Egypt); replaced at startup by /api/config/app.
 let REGION = { currency: "EGP", currencyLabel: "EGP", phonePrefix: "+20", defaultCity: "Cairo", defaultLat: 30.0444, defaultLng: 31.2357,
-  freeCancellationHours: 3, depositPercent: 20, paymentsEnabled: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
+  freeCancellationHours: 3, depositPercent: 20, paymentsEnabled: false, showDemoAccounts: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const PACKAGES = ["MEN_PACKAGE", "WOMEN_PACKAGE"];
 
@@ -602,6 +602,18 @@ function viewAccount() {
       </div>
       <h2>${t("policyTitle")}</h2>
       <div class="card sand"><p style="margin:0">${policyText()}</p></div>
+      <h2>${t("legalTitle")}</h2>
+      <div class="card">
+        <a href="privacy.html">${t("privacyLink")}</a>
+      </div>
+      <h2>${t("deleteTitle")}</h2>
+      <div class="card">
+        ${state.user.role === "ADMIN" ? `<p class="muted" style="margin:0">${t("deleteAdminNo")}</p>` : `
+        <p class="muted" style="margin-top:0">${t("deleteInfo")}</p>
+        ${state.user.role === "SHOP_OWNER" ? `<p class="muted" style="color:var(--burgundy)">${t("deleteOwnerInfo")}</p>` : ""}
+        <label>${t("deletePasswordLabel")}</label><input id="del-pw" type="password" dir="ltr" autocomplete="current-password">
+        <button class="btn block ghost" id="del-btn">${t("deleteBtn")}</button>`}
+      </div>
       <h2>${t("theme")}</h2>
       <div class="palette">
         <div style="background:var(--creme);border:1px solid var(--sand)">CREME <span class="hex">#EEE4DA</span></div>
@@ -615,6 +627,16 @@ function viewAccount() {
         await api("/api/auth/password", { method: "POST", body: { currentPassword: val("pw-old"), newPassword: val("pw-new") } });
         toast(t("passwordChanged"));
         document.getElementById("pw-old").value = document.getElementById("pw-new").value = "";
+      } catch (e) { toast(e.message, true); }
+    };
+    const delBtn = document.getElementById("del-btn");
+    if (delBtn) delBtn.onclick = async () => {
+      if (!val("del-pw")) { document.getElementById("del-pw").focus(); return; }
+      if (!confirm(t("deleteConfirm"))) return;
+      try {
+        await api("/api/auth/delete-account", { method: "POST", body: { password: val("del-pw") } });
+        logout();
+        toast(t("deleteDone"));
       } catch (e) { toast(e.message, true); }
     };
     bindLanguagePicker();
@@ -639,11 +661,12 @@ function viewAccount() {
         <label>${t("password")}</label><input id="a-pass" type="password" dir="ltr" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "register" ? t("passwordPh") : ""}">
         <button class="btn block" id="a-go">${mode === "login" ? t("login") : t("createAccount")}</button>
       </div>
-      <div class="card sand">
+      ${REGION.showDemoAccounts ? `<div class="card sand">
         <div class="eyebrow">${t("demoAccounts")}</div>
         <div class="muted" style="margin-top:6px" dir="ltr">${t("demoHint")}</div>
-      </div>
-      ${languagePicker()}`;
+      </div>` : ""}
+      ${languagePicker()}
+      <p class="muted" style="text-align:center;margin-top:16px"><a href="privacy.html">${t("privacyLink")}</a></p>`;
     document.querySelectorAll(".tabs:not(#langs) button").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     bindLanguagePicker();
     let role = "CUSTOMER";

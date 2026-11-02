@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4D0E13">
+  <title>Delete Account · We Care</title>
+  <!--
+    Google Play asks for a web link where people can delete their account without the app.
+    Use https://<your-server>/delete-account.html in Play Console > App content > Data safety.
+  -->
+  <style>
+    :root { --creme: #EEE4DA; --sand: #D8C4AC; --pink: #C8A49F; --burgundy: #4D0E13; --text: #2B1B1C; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--creme); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Cairo", sans-serif; }
+    header { background: var(--burgundy); color: var(--creme); padding: 18px 16px; }
+    header .inner, main { max-width: 520px; margin: 0 auto; }
+    header h1 { margin: 0; font-size: 1.4rem; font-weight: 500; }
+    main { padding: 16px 16px 48px; }
+    .card { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 2px 10px rgba(77,14,19,.08); margin-bottom: 14px; }
+    label { display: block; font-size: .9rem; margin: 12px 0 4px; }
+    input { width: 100%; padding: 11px 12px; border: 1px solid var(--sand); border-radius: 10px; font: inherit; background: #fff; }
+    button { width: 100%; margin-top: 16px; padding: 12px; border: 0; border-radius: 999px; background: var(--burgundy); color: var(--creme); font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    .msg { margin-top: 12px; font-size: .95rem; }
+    .err { color: #A3121F; }
+    .ok { color: #1E6B3A; }
+    ul { padding-inline-start: 20px; margin: 6px 0; }
+    a { color: var(--burgundy); }
+    .ar { direction: rtl; text-align: right; }
+  </style>
+  <script src="config.js"></script>
+</head>
+<body>
+  <header><div class="inner"><h1>Delete your We Care account</h1></div></header>
+  <main>
+    <div class="card">
+      <p style="margin-top:0">Log in to confirm. Deleting your account:</p>
+      <ul>
+        <li>erases your name, email, username, phone number and password</li>
+        <li>deletes your notifications, and the home address and notes on your bookings</li>
+        <li>cancels open bookings (deposits follow the return policy)</li>
+        <li>for shop owners: permanently deletes your ID photos and hides your shops</li>
+      </ul>
+      <p>Past bookings and reviews stay in shops' records as "Deleted user". This can't be undone. See the <a href="privacy.html">privacy policy</a> for details.</p>
+      <p class="ar" lang="ar">سجّل الدخول لتأكيد حذف حسابك نهائيًا. سيتم حذف بياناتك الشخصية وصور البطاقة، وإلغاء الحجوزات المفتوحة. لا يمكن التراجع عن ذلك.</p>
+
+      <form id="f">
+        <label for="id">Email, username or phone</label>
+        <input id="id" dir="ltr" autocomplete="username" autocapitalize="none" required>
+        <label for="pw">Password</label>
+        <input id="pw" type="password" dir="ltr" autocomplete="current-password" required>
+        <button id="go" type="submit">Delete my account</button>
+        <div class="msg" id="msg" role="status"></div>
+      </form>
+    </div>
+    <p style="font-size:.9rem">Can't log in? Email <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a> from the address on your account and we'll delete it within 30 days.</p>
+  </main>
+  <script>
+    const base = window.WECARE_API_BASE || "";
+    const msg = document.getElementById("msg");
+    const show = (text, ok) => { msg.textContent = text; msg.className = "msg " + (ok ? "ok" : "err"); };
+
+    async function call(path, body, token) {
+      const headers = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = "Bearer " + token;
+      const res = await fetch(base + path, { method: "POST", headers, body: JSON.stringify(body) });
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : null;
+      if (!res.ok) throw new Error(data?.detail || "Something went wrong. Please try again.");
+      return data;
+    }
+
+    document.getElementById("f").onsubmit = async (e) => {
+      e.preventDefault();
+      const identifier = document.getElementById("id").value.trim();
+      const password = document.getElementById("pw").value;
+      if (!confirm("Delete your We Care account for good? This can't be undone.")) return;
+      const go = document.getElementById("go");
+      go.disabled = true;
+      try {
+        const auth = await call("/api/auth/login", { identifier, password });
+        await call("/api/auth/delete-account", { password }, auth.token);
+        try { localStorage.removeItem("token"); localStorage.removeItem("user"); } catch { /* ignore */ }
+        e.target.reset();
+        show("Your account has been deleted. / تم حذف حسابك.", true);
+      } catch (err) {
+        show(err.message, false);
+        go.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

@@ -14,6 +14,8 @@ public interface IdVerificationRepository extends JpaRepository<IdVerification, 
 
     Optional<IdVerification> findFirstByUserIdOrderBySubmittedAtDesc(Long userId);
 
+    List<IdVerification> findByUserId(Long userId);
+
     List<IdVerification> findByStatusOrderBySubmittedAtAsc(VerificationStatus status);
 
     @Query("select d.side from IdDocument d where d.verification.id = :id order by d.side")

@@ -55,6 +55,7 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       # The app sits behind Caddy, so trust its X-Forwarded-* headers (real https URL and client IP).
       SERVER_FORWARD_HEADERS_STRATEGY: native
       # Use at most 60% of the container's memory for Java, so the server never runs out.

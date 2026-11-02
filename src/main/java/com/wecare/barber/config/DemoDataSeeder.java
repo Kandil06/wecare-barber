@@ -5,6 +5,7 @@ import com.wecare.barber.repo.BookingRepository;
 import com.wecare.barber.repo.ReviewRepository;
 import com.wecare.barber.repo.ShopRepository;
 import com.wecare.barber.repo.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,9 +28,15 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final BookingRepository bookings;
     private final ReviewRepository reviews;
     private final PasswordEncoder encoder;
+    private final boolean seedAdmin;
+    private final String demoPassword;
 
     public DemoDataSeeder(UserRepository users, ShopRepository shops, BookingRepository bookings,
-                          ReviewRepository reviews, PasswordEncoder encoder) {
+                          ReviewRepository reviews, PasswordEncoder encoder,
+                          @Value("${app.seed-demo-admin:false}") boolean seedAdmin,
+                          @Value("${app.demo-password:password123}") String demoPassword) {
+        this.seedAdmin = seedAdmin;
+        this.demoPassword = demoPassword;
         this.users = users;
         this.shops = shops;
         this.bookings = bookings;
@@ -42,8 +49,13 @@ public class DemoDataSeeder implements CommandLineRunner {
     public void run(String... args) {
         // The database now survives restarts, so each demo account is only created if it's missing.
         // Shops and sample reviews are created together with the accounts that own them.
-        String pw = encoder.encode("password123");
-        if (!users.existsByEmailIgnoreCase("admin@wecare.app")) {
+        if (demoPassword == null || demoPassword.isBlank()) {
+            throw new IllegalStateException("Set DEMO_PASSWORD to seed the demo accounts");
+        }
+        String pw = encoder.encode(demoPassword);
+        // Never in production: a demo admin with a known password could read every owner's ID photos.
+        // The real admin comes from ADMIN_EMAIL / ADMIN_PASSWORD (AdminAccountInitializer).
+        if (seedAdmin && !users.existsByEmailIgnoreCase("admin@wecare.app")) {
             users.save(new User("admin@wecare.app", pw, "Platform Admin", null, Role.ADMIN));
         }
         if (!users.existsByEmailIgnoreCase("customer@wecare.app")) {

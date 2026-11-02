@@ -76,6 +76,8 @@ spring:
 app:
   # Creates the demo accounts and shops if they are missing (safe to leave on: existing data is kept).
   seed-demo-data: ${SEED_DEMO_DATA:true}
+  seed-demo-admin: true            # admin@wecare.app / password123, local development only
+  show-demo-accounts: true         # list the demo logins on the login screen
   payments:
     # "demo" approves every payment without charging anything. Never use it in production.
     provider: demo
@@ -100,6 +102,8 @@ spring:
 
 app:
   seed-demo-data: true
+  seed-demo-admin: true
+  show-demo-accounts: true
   payments:
     provider: demo
 
@@ -115,6 +119,10 @@ spring:
 app:
   # Set SEED_DEMO_DATA=true once to create the demo accounts (useful for App Store / Play review).
   seed-demo-data: ${SEED_DEMO_DATA:false}
+  # Demo accounts never include an admin in production. Set DEMO_PASSWORD to something only you and
+  # the store reviewers know (put it in the "App access" / "Sign-in information" forms).
+  seed-demo-admin: false
+  demo-password: ${DEMO_PASSWORD:}   # required when SEED_DEMO_DATA=true
   payments:
     # No real provider is built in yet: until one is added (see PaymentGateway) the deposit
     # button tells customers online payment isn't available.

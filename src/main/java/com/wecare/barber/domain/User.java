@@ -37,6 +37,9 @@ public class User {
 
     private Instant createdAt = Instant.now();
 
+    /** Set when the user deletes their account; the row stays (anonymised) so shop booking history adds up. */
+    private Instant deletedAt;
+
     protected User() {
     }
 
@@ -71,4 +74,7 @@ public class User {
     }
     public void setVerificationStatus(VerificationStatus verificationStatus) { this.verificationStatus = verificationStatus; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getDeletedAt() { return deletedAt; }
+    public boolean isDeleted() { return deletedAt != null; }
+    public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
 }

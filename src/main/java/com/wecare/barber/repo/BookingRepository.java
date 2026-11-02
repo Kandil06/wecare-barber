@@ -30,6 +30,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByCustomerIdOrderByStartTimeDesc(Long customerId);
 
+    List<Booking> findByShopIdAndStatusIn(Long shopId, Collection<BookingStatus> statuses);
+
     /** Locks the booking so a double tap on "Pay" can't charge twice. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")

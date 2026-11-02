@@ -2,6 +2,7 @@ package com.wecare.barber.web;
 
 import com.wecare.barber.dto.Dtos.*;
 import com.wecare.barber.security.AuthUser;
+import com.wecare.barber.service.AccountDeletionService;
 import com.wecare.barber.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,9 +14,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService auth;
+    private final AccountDeletionService deletion;
 
-    public AuthController(AuthService auth) {
+    public AuthController(AuthService auth, AccountDeletionService deletion) {
         this.auth = auth;
+        this.deletion = deletion;
     }
 
     /** Register a customer, or a barber / salon owner with role = SHOP_OWNER. */
@@ -34,6 +37,13 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changePassword(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody ChangePasswordRequest req) {
         auth.changePassword(user.id(), req);
+    }
+
+    /** Permanently deletes the caller's account (see AccountDeletionService for exactly what is erased). */
+    @PostMapping("/delete-account")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAccount(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody DeleteAccountRequest req) {
+        deletion.delete(user.id(), req.password());
     }
 
     @GetMapping("/me")

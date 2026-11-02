@@ -42,6 +42,10 @@ public final class Dtos {
     public record AuthResponse(String token, UserResponse user) {
     }
 
+    /** The password is asked again so a borrowed, unlocked phone can't delete the account. */
+    public record DeleteAccountRequest(@NotBlank String password) {
+    }
+
     public record ChangePasswordRequest(@NotBlank String currentPassword,
                                         @NotBlank @Size(min = 8, max = 100) String newPassword) {
     }
