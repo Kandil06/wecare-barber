@@ -41,6 +41,11 @@ public class DepositService {
         this.currency = currency;
     }
 
+    /** False until a payment provider is configured: bookings then have no deposit and are paid at the shop. */
+    public boolean enabled() {
+        return gateway.getIfAvailable() != null;
+    }
+
     /** Barber confirmed the booking: ask the customer to pay. */
     public void requestDeposit(Booking b) {
         if (b.getDepositAmount().signum() <= 0 || b.getDepositStatus() != DepositStatus.NOT_DUE) {

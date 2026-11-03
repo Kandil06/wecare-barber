@@ -37,10 +37,25 @@ if (existsSync(plistPath)) {
   setString("GADApplicationIdentifier", cfg.admob.iosAppId);
   setString("NSUserTrackingUsageDescription", cfg.permissions.trackingMessage);
   setString("NSLocationWhenInUseUsageDescription", cfg.permissions.locationMessage);
+  // The ID photo upload offers "Take Photo"; iOS closes the app if these texts are missing.
+  setString("NSCameraUsageDescription", cfg.permissions.cameraMessage);
+  setString("NSPhotoLibraryUsageDescription", cfg.permissions.photoLibraryMessage);
+  // Only standard HTTPS is used, so App Store Connect doesn't ask about encryption on every upload.
+  if (!plist.includes("ITSAppUsesNonExemptEncryption")) {
+    plist = plist.replace(/<dict>/, `<dict>\n\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>`);
+  }
   if (!plist.includes("SKAdNetworkItems")) {
     // Google's own SKAdNetwork ID; add your mediation partners' IDs here if you use any.
     plist = plist.replace(/<dict>/, `<dict>\n\t<key>SKAdNetworkItems</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>SKAdNetworkIdentifier</key>\n\t\t\t<string>cstr6suwn9.skadnetwork</string>\n\t\t</dict>\n\t</array>`);
   }
   writeFileSync(plistPath, plist);
   console.log("iOS: AdMob app ID + permission texts set");
+}
+
+// iPhone only: an iPad build would need iPad screenshots and its own review pass.
+const pbxprojPath = join(root, "ios", "App", "App.xcodeproj", "project.pbxproj");
+if (existsSync(pbxprojPath)) {
+  const pbx = readFileSync(pbxprojPath, "utf8");
+  writeFileSync(pbxprojPath, pbx.replace(/TARGETED_DEVICE_FAMILY = "1,2";/g, "TARGETED_DEVICE_FAMILY = 1;"));
+  console.log("iOS: iPhone only");
 }

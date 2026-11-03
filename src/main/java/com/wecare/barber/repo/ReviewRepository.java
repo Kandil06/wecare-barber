@@ -12,12 +12,15 @@ import java.util.Map;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
-    List<Review> findByShopIdOrderByCreatedAtDesc(Long shopId);
+    List<Review> findByShopIdAndHiddenAtIsNullOrderByCreatedAtDesc(Long shopId);
+
+    /** The admin's moderation queue: reported and not yet handled, oldest report first. */
+    List<Review> findByReportedAtIsNotNullAndHiddenAtIsNullOrderByReportedAtAsc();
 
     boolean existsByBookingId(Long bookingId);
 
-    /** Rows of [shopId, averageRating, reviewCount] for shops that have at least one review. */
-    @Query("select r.shop.id, avg(r.rating), count(r) from Review r where r.shop.id in :shopIds group by r.shop.id")
+    /** Rows of [shopId, averageRating, reviewCount] for shops that have at least one visible review. */
+    @Query("select r.shop.id, avg(r.rating), count(r) from Review r where r.shop.id in :shopIds and r.hiddenAt is null group by r.shop.id")
     List<Object[]> ratingStats(@Param("shopIds") Collection<Long> shopIds);
 
     record Rating(double average, int count) {

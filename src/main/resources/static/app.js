@@ -67,7 +67,8 @@ function ratingBadge(avg, count) {
   if (!count) return `<span class="rating muted">☆ ${t("newShop")}</span>`;
   return `<span class="rating">★ ${avg.toFixed(1)} <span class="muted">(${count})</span></span>`;
 }
-const policyText = () => t("policy", { percent: REGION.depositPercent, hours: REGION.freeCancellationHours });
+const policyText = () => t(REGION.paymentsEnabled ? "policy" : "policyPayAtShop",
+  { percent: REGION.depositPercent, hours: REGION.freeCancellationHours });
 
 function toast(msg, err = false) {
   const el = document.createElement("div");
@@ -402,8 +403,17 @@ async function loadReviews(shopId) {
       <div class="card">
         <div class="row between"><b>${esc(r.customerName)}</b><span class="stars">${stars(r.rating)}</span></div>
         ${r.comment ? `<p style="margin:6px 0 0">${esc(r.comment)}</p>` : ""}
-        <div class="muted" style="margin-top:4px">${new Date(r.createdAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })}</div>
+        <div class="row between muted" style="margin-top:4px">
+          <span>${new Date(r.createdAt).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })}</span>
+          <a href="#" data-report="${r.id}" style="color:inherit">${t("reportReview")}</a></div>
       </div>`).join("") : `<div class="muted">${t("noReviews")}</div>`;
+    el.querySelectorAll("[data-report]").forEach(a => a.onclick = async e => {
+      e.preventDefault();
+      if (!state.token) { toast(t("loginToReport"), true); return; }
+      if (!confirm(t("reportConfirm"))) return;
+      try { await api(`/api/shops/reviews/${a.dataset.report}/report`, { method: "POST" }); a.replaceWith(t("reported")); }
+      catch (err) { toast(err.message, true); }
+    });
   } catch (e) { el.innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
 }
 
@@ -604,7 +614,7 @@ function viewAccount() {
       <div class="card sand"><p style="margin:0">${policyText()}</p></div>
       <h2>${t("legalTitle")}</h2>
       <div class="card">
-        <a href="privacy.html">${t("privacyLink")}</a>
+        <a href="privacy.html">${t("privacyLink")}</a> · <a href="support.html">${t("supportLink")}</a>
       </div>
       <h2>${t("deleteTitle")}</h2>
       <div class="card">
@@ -666,7 +676,7 @@ function viewAccount() {
         <div class="muted" style="margin-top:6px" dir="ltr">${t("demoHint")}</div>
       </div>` : ""}
       ${languagePicker()}
-      <p class="muted" style="text-align:center;margin-top:16px"><a href="privacy.html">${t("privacyLink")}</a></p>`;
+      <p class="muted" style="text-align:center;margin-top:16px"><a href="privacy.html">${t("privacyLink")}</a> · <a href="support.html">${t("supportLink")}</a></p>`;
     document.querySelectorAll(".tabs:not(#langs) button").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     bindLanguagePicker();
     let role = "CUSTOMER";
@@ -837,11 +847,12 @@ async function viewAdmin() {
   const status = sessionStorage.getItem("admin-tab") || "PENDING";
   $view.innerHTML = `
     <h2>${t("idReviews")}</h2>
-    <div class="tabs" id="vtabs">${["PENDING", "APPROVED", "REJECTED"].map(s =>
+    <div class="tabs" id="vtabs">${["PENDING", "APPROVED", "REJECTED", "REPORTED"].map(s =>
       `<button data-s="${s}" class="${s === status ? "on" : ""}">${t("vs_" + s)}</button>`).join("")}</div>
     <div id="vlist" style="margin-top:14px"><div class="empty">${t("loading")}</div></div>`;
   document.querySelectorAll("#vtabs button").forEach(b => b.onclick = () => { sessionStorage.setItem("admin-tab", b.dataset.s); viewAdmin(); });
   const el = document.getElementById("vlist");
+  if (status === "REPORTED") return loadReportedReviews(el);
   try {
     const list = await api("/api/admin/verifications?status=" + status);
     el.innerHTML = list.length ? list.map(v => `
@@ -883,6 +894,26 @@ async function viewAdmin() {
       try { await api(`/api/admin/verifications/${b.dataset.reject}/reject`, { method: "POST", body: { reason } }); toast(t("rejected")); viewAdmin(); }
       catch (e) { toast(e.message, true); }
     });
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+// Reviews users reported: hide removes one from the shop, keep clears the report.
+async function loadReportedReviews(el) {
+  try {
+    const list = await api("/api/admin/reviews/reported");
+    el.innerHTML = list.length ? list.map(r => `
+      <div class="card">
+        <div class="row between"><h3>${esc(r.shopName)}</h3><span class="stars">${stars(r.rating)}</span></div>
+        <div class="muted">${esc(r.customerName)}</div>
+        ${r.comment ? `<p style="margin:6px 0 0">${esc(r.comment)}</p>` : ""}
+        <div class="row wrap" style="gap:6px;margin-top:10px">
+          <button class="btn small" data-hide="${r.id}">${t("hideReview")}</button>
+          <button class="btn small ghost" data-keep="${r.id}">${t("keepReview")}</button></div>
+      </div>`).join("") : `<div class="empty">${t("noReported")}</div>`;
+    const moderate = (id, hide) => api(`/api/admin/reviews/${id}/moderate?hide=${hide}`, { method: "POST" })
+      .then(() => viewAdmin()).catch(e => toast(e.message, true));
+    el.querySelectorAll("[data-hide]").forEach(b => b.onclick = () => moderate(b.dataset.hide, true));
+    el.querySelectorAll("[data-keep]").forEach(b => b.onclick = () => moderate(b.dataset.keep, false));
   } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 

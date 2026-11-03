@@ -172,6 +172,34 @@ class BookingFlowTest {
     }
 
     @Test
+    void reportedReview_adminRemovesIt_itNoLongerShowsOrCounts() throws Exception {
+        String owner = verifiedOwner("report-owner@test.com");
+        String customer = register("report-cust@test.com", "CUSTOMER");
+        long shopId = call(post("/api/owner/shops"), owner, shopBody(), 201).get("id").asLong();
+        long cutId = addService(owner, shopId, "HAIRCUT", 200);
+        long bookingId = call(post("/api/bookings"), customer, bookingBody(shopId, cutId, openTomorrow(owner, shopId)), 201)
+                .get("id").asLong();
+        call(patch("/api/owner/bookings/" + bookingId + "/status"), owner, """
+                {"status":"COMPLETED"}""", 200);
+        long reviewId = call(post("/api/bookings/" + bookingId + "/review"), customer, """
+                {"rating":1,"comment":"Rude words here"}""", 201).get("id").asLong();
+
+        call(post("/api/shops/reviews/" + reviewId + "/report"), null, null, 401);
+        call(post("/api/shops/reviews/" + reviewId + "/report"), owner, null, 204);
+        call(get("/api/admin/reviews/reported"), customer, null, 403);
+
+        String admin = adminToken();
+        assertThat(call(get("/api/admin/reviews/reported"), admin, null, 200))
+                .anySatisfy(r -> assertThat(r.get("id").asLong()).isEqualTo(reviewId));
+        call(post("/api/admin/reviews/" + reviewId + "/moderate?hide=true"), admin, null, 204);
+
+        assertThat(call(get("/api/shops/" + shopId + "/reviews"), null, null, 200)).isEmpty();
+        assertThat(call(get("/api/shops/" + shopId), null, null, 200).get("reviewCount").asInt()).isZero();
+        assertThat(call(get("/api/admin/reviews/reported"), admin, null, 200))
+                .noneSatisfy(r -> assertThat(r.get("id").asLong()).isEqualTo(reviewId));
+    }
+
+    @Test
     void menAndWomenPackagesAreKeptApart() throws Exception {
         String owner = verifiedOwner("owner5@test.com");
         long menShop = call(post("/api/owner/shops"), owner, shopBody(), 201).get("id").asLong();

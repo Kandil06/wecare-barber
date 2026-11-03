@@ -8,6 +8,7 @@ import com.wecare.barber.service.SearchService;
 import com.wecare.barber.service.SearchService.Criteria;
 import com.wecare.barber.service.SearchService.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -68,6 +69,13 @@ public class PublicShopController {
     @GetMapping("/{shopId}/reviews")
     public List<ReviewResponse> reviews(@PathVariable Long shopId) {
         return bookings.reviews(shopId);
+    }
+
+    /** Flag an offensive or fake review for the admin (needs login: only GETs here are public). */
+    @PostMapping("/reviews/{reviewId}/report")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reportReview(@PathVariable Long reviewId) {
+        bookings.reportReview(reviewId);
     }
 
     /** Free time slots: /api/shops/1/slots?date=2026-11-01&serviceIds=3,5 */

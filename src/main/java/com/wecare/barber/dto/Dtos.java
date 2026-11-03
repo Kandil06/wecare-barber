@@ -237,6 +237,15 @@ public final class Dtos {
         }
     }
 
+    /** What the admin sees in the moderation queue. */
+    public record ReportedReviewResponse(Long id, Long shopId, String shopName, String customerName, int rating,
+                                         String comment, Instant createdAt, Instant reportedAt) {
+        public static ReportedReviewResponse of(Review r) {
+            return new ReportedReviewResponse(r.getId(), r.getShop().getId(), r.getShop().getName(),
+                    r.getCustomer().getFullName(), r.getRating(), r.getComment(), r.getCreatedAt(), r.getReportedAt());
+        }
+    }
+
     // ---------- Notifications ----------
 
     public record NotificationResponse(Long id, NotificationType type, Long bookingId, String shopName,

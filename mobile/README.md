@@ -13,12 +13,15 @@ npm run sync           # rebuild www/, copy it into android/ and ios/, apply app
 npm run open:android   # opens Android Studio
 npm run add:ios        # Mac only, run once
 npm run open:ios       # Mac only, opens Xcode
-npm run assets         # put icon.png (1024x1024) and splash.png (2732x2732) in assets/ first
+npm run make-assets    # redraw the starter icon and splash images in assets/
+npm run assets         # build every icon and splash size from assets/
 ```
 
 Run `npm run sync` after every change to the web UI or to `app.config.json`.
 
 ## Release checklist
+
+The store forms, listing text and reviewer notes are in [STORE-SUBMISSION.md](STORE-SUBMISSION.md).
 
 1. Deploy the Spring Boot server over HTTPS, then set `apiBaseUrl` in `app.config.json`.
 2. AdMob: create one Android app and one iOS app, then:

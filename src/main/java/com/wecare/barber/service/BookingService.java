@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,7 +53,29 @@ public class BookingService {
     @Transactional(readOnly = true)
     public List<ReviewResponse> reviews(Long shopId) {
         shops.findById(shopId).filter(Shop::isListed).orElseThrow(() -> ApiException.notFound("Shop"));
-        return reviews.findByShopIdOrderByCreatedAtDesc(shopId).stream().map(ReviewResponse::of).toList();
+        return reviews.findByShopIdAndHiddenAtIsNullOrderByCreatedAtDesc(shopId).stream().map(ReviewResponse::of).toList();
+    }
+
+    /** Any logged-in user can flag a review; it stays visible until the admin decides. */
+    @Transactional
+    public void reportReview(Long reviewId) {
+        Review r = reviews.findById(reviewId).filter(x -> x.getHiddenAt() == null)
+                .orElseThrow(() -> ApiException.notFound("Review"));
+        r.setReportedAt(Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReportedReviewResponse> reportedReviews() {
+        return reviews.findByReportedAtIsNotNullAndHiddenAtIsNullOrderByReportedAtAsc().stream()
+                .map(ReportedReviewResponse::of).toList();
+    }
+
+    /** Admin decision on a reported review: hide removes it from the shop, keep clears the report. */
+    @Transactional
+    public void moderateReview(Long reviewId, boolean hide) {
+        Review r = reviews.findById(reviewId).orElseThrow(() -> ApiException.notFound("Review"));
+        if (hide) r.setHiddenAt(Instant.now());
+        else r.setReportedAt(null);
     }
 
     /** Only the customer, only after the appointment is completed, and once per booking. */
@@ -114,7 +137,8 @@ public class BookingService {
         b.setHomeLongitude(req.homeLongitude());
         b.setNotes(req.notes());
         // Due only after the barber confirms (see DepositService.requestDeposit).
-        b.setDepositAmount(policy.deposit(b.getTotalPrice()));
+        // Without online payments there is no deposit: the customer pays the full price at the shop.
+        b.setDepositAmount(deposits.enabled() ? policy.deposit(b.getTotalPrice()) : BigDecimal.ZERO);
         return response(bookings.save(b));
     }
 

@@ -8,7 +8,8 @@
     "build": "node scripts/build-www.mjs",
     "add:android": "npm run build && cap add android && node scripts/configure-native.mjs",
     "add:ios": "npm run build && cap add ios && node scripts/configure-native.mjs",
-    "assets": "capacitor-assets generate --iconBackgroundColor #EEE4DA --splashBackgroundColor #EEE4DA",
+    "make-assets": "node scripts/make-assets.mjs",
+    "assets": "capacitor-assets generate --android --ios --iconBackgroundColor #EEE4DA --splashBackgroundColor #EEE4DA",
     "sync": "npm run build && cap sync && node scripts/configure-native.mjs",
     "open:android": "cap open android",
     "open:ios": "cap open ios"

@@ -36,6 +36,12 @@ public class Review {
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** Last time a user reported this review; cleared when the admin keeps it. */
+    private Instant reportedAt;
+
+    /** Set when the admin removes the review: it no longer shows or counts towards the shop's rating. */
+    private Instant hiddenAt;
+
     protected Review() {
     }
 
@@ -54,4 +60,8 @@ public class Review {
     public int getRating() { return rating; }
     public String getComment() { return comment; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getReportedAt() { return reportedAt; }
+    public void setReportedAt(Instant reportedAt) { this.reportedAt = reportedAt; }
+    public Instant getHiddenAt() { return hiddenAt; }
+    public void setHiddenAt(Instant hiddenAt) { this.hiddenAt = hiddenAt; }
 }
