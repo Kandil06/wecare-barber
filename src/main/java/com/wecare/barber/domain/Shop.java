@@ -37,7 +37,7 @@ public class Shop {
     private String city;
     /** IANA zone, e.g. "Africa/Cairo". Opening hours and bookings are in this local time. */
     @Column(nullable = false)
-    private String timeZone = "UTC";
+    private String timeZone; // set from app.region.time-zone when the shop is created
     @Column(nullable = false)
     private double latitude;
     @Column(nullable = false)
@@ -110,9 +110,9 @@ public class Shop {
     public void setFeatured(boolean featured) { this.featured = featured; }
     public boolean isActive() { return active; }
 
-    /** Visible and bookable by customers: switched on by the owner, and the owner's ID is approved. */
+    /** Visible and bookable by customers: switched on by the owner, the owner's ID is approved, and the owner isn't banned. */
     public boolean isListed() {
-        return active && owner.getVerificationStatus() == VerificationStatus.APPROVED;
+        return active && owner.getVerificationStatus() == VerificationStatus.APPROVED && !owner.isBanned();
     }
     public void setActive(boolean active) { this.active = active; }
     public List<WorkingHours> getWorkingHours() { return workingHours; }

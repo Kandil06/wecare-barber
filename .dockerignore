@@ -6,3 +6,11 @@ target/
 .idea/
 *.iml
 .git/
+# Never ship local secrets or server details into the image.
+wecare-secrets.bat
+deploy/.env
+deploy/server-ip.txt
+.env
+.env.*
+backups/
+.claude/

@@ -32,14 +32,50 @@ public final class Dtos {
             Role role) {
     }
 
-    /** {@code identifier} is an email, username or phone number. {@code email} is kept for older app versions. */
-    public record LoginRequest(String identifier, String email, @NotBlank String password) {
+    /**
+     * {@code identifier} is an email, username or phone number. {@code email} is kept for older app versions.
+     * {@code deviceToken} is what the app stored after "trust this device"; that device then skips the email code.
+     */
+    public record LoginRequest(String identifier, String email, @NotBlank String password, String deviceToken) {
         public String resolvedIdentifier() {
             return (identifier != null && !identifier.isBlank()) ? identifier : email;
         }
     }
 
-    public record AuthResponse(String token, UserResponse user) {
+    /**
+     * Normal login: token + user. When the account needs an emailed code, token and user are null and
+     * twoFactorRequired is true: the app then shows the code screen using challengeId and emailHint.
+     * deviceToken is only set after a successful code entry with trustDevice = true.
+     */
+    public record AuthResponse(String token, UserResponse user, boolean twoFactorRequired, String challengeId,
+                               String emailHint, String deviceToken) {
+        public AuthResponse(String token, UserResponse user) {
+            this(token, user, false, null, null, null);
+        }
+
+        public static AuthResponse codeSent(String challengeId, String emailHint) {
+            return new AuthResponse(null, null, true, challengeId, emailHint, null);
+        }
+
+        public AuthResponse withDeviceToken(String deviceToken) {
+            return new AuthResponse(token, user, false, null, null, deviceToken);
+        }
+    }
+
+    public record VerifyLoginRequest(@NotBlank String challengeId, @NotBlank String code, boolean trustDevice) {
+    }
+
+    public record ResendCodeRequest(@NotBlank String challengeId) {
+    }
+
+    /** Step 1 of "forgot password": the answer is the same whether or not the address has an account. */
+    public record ForgotPasswordRequest(@NotBlank @Email String email) {
+    }
+
+    /** Step 2 of "forgot password": the emailed code and the new password; logs the user in on success. */
+    public record ResetPasswordRequest(@NotBlank String challengeId, @NotBlank String code,
+                                       @NotBlank @Size(min = 8, max = 100) String newPassword,
+                                       boolean trustDevice) {
     }
 
     /** The password is asked again so a borrowed, unlocked phone can't delete the account. */
@@ -207,7 +243,9 @@ public final class Dtos {
                                   /** Deposit kept by the shop after a late cancellation or no-show. */
                                   BigDecimal cancellationFee,
                                   /** The customer's star rating, or null if not reviewed yet. */
-                                  Integer reviewRating) {
+                                  Integer reviewRating,
+                                  /** Only on a deposit payment with a hosted-checkout provider: open this page to pay. */
+                                  String checkoutUrl) {
         public static BookingResponse of(Booking b, int freeCancellationHours) {
             return new BookingResponse(b.getId(), b.getShop().getId(), b.getShop().getName(),
                     b.getCustomer().getId(), b.getCustomer().getFullName(), b.getCustomer().getPhone(),
@@ -217,7 +255,13 @@ public final class Dtos {
                     b.getDepositAmount(), b.getDepositStatus(), b.getPaymentMethod(),
                     b.getStartTime() == null ? null : b.getStartTime().minusHours(freeCancellationHours),
                     b.getCancellationFee(),
-                    b.getReview() == null ? null : b.getReview().getRating());
+                    b.getReview() == null ? null : b.getReview().getRating(), null);
+        }
+
+        public BookingResponse withCheckoutUrl(String url) {
+            return new BookingResponse(id, shopId, shopName, customerId, customerName, customerPhone, services,
+                    startTime, endTime, totalPrice, status, atHome, homeAddress, notes, depositAmount, depositStatus,
+                    paymentMethod, freeCancellationUntil, cancellationFee, reviewRating, url);
         }
     }
 
@@ -244,6 +288,20 @@ public final class Dtos {
             return new ReportedReviewResponse(r.getId(), r.getShop().getId(), r.getShop().getName(),
                     r.getCustomer().getFullName(), r.getRating(), r.getComment(), r.getCreatedAt(), r.getReportedAt());
         }
+    }
+
+    // ---------- Account moderation ----------
+
+    public record AccountResponse(Long id, String email, String username, String fullName, String phone, Role role,
+                                  VerificationStatus verificationStatus, Instant createdAt, Instant bannedAt,
+                                  String banReason) {
+        public static AccountResponse of(User u) {
+            return new AccountResponse(u.getId(), u.getEmail(), u.getUsername(), u.getFullName(), u.getPhone(),
+                    u.getRole(), u.getVerificationStatus(), u.getCreatedAt(), u.getBannedAt(), u.getBanReason());
+        }
+    }
+
+    public record BanRequest(@NotBlank @Size(min = 3, max = 500) String reason) {
     }
 
     // ---------- Notifications ----------

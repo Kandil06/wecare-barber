@@ -390,7 +390,7 @@ class BookingFlowTest {
         call(post("/api/auth/password"), owner, """
                 {"currentPassword":"wrong-one","newPassword":"newpassword123"}""", 400);
         call(post("/api/auth/password"), owner, """
-                {"currentPassword":"password123","newPassword":"newpassword123"}""", 204);
+                {"currentPassword":"password123","newPassword":"newpassword123"}""", 200);
         call(post("/api/auth/login"), null, """
                 {"identifier":"owner7@test.com","password":"newpassword123"}""", 200);
     }

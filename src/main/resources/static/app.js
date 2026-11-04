@@ -53,9 +53,12 @@ function setLanguage(lang) {
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+// Date as YYYY-MM-DD in the market's time zone (from /api/config/app), not UTC: toISOString() would
+// give yesterday's date in Cairo between midnight and 02:00/03:00. Falls back to the device's zone.
 function today(offset = 0) {
-  const d = new Date(); d.setDate(d.getDate() + offset);
-  return d.toISOString().slice(0, 10);
+  const opts = { year: "numeric", month: "2-digit", day: "2-digit" };
+  if (REGION.timeZone) opts.timeZone = REGION.timeZone;
+  return new Intl.DateTimeFormat("en-CA", opts).format(new Date(Date.now() + offset * 86400000));
 }
 const time = iso => iso ? iso.slice(11, 16) : "";
 const dateTime = iso => iso ? new Date(iso).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }) + " · " + time(iso) : "";
@@ -108,7 +111,15 @@ function renderChrome() {
   const who = document.getElementById("who");
   who.innerHTML = state.user ? `${esc(state.user.fullName)}<br><span style="color:var(--dusty-pink)">${label("role", state.user.role)}</span>` : t("guest");
   document.getElementById("nav-owner").hidden = !(state.user && state.user.role === "SHOP_OWNER");
-  document.getElementById("nav-admin").hidden = !(state.user && state.user.role === "ADMIN");
+  const navAdmin = document.getElementById("nav-admin");
+  const moderates = !!state.user && (state.user.role === "ADMIN" || state.user.role === "MODERATOR");
+  navAdmin.hidden = !moderates;
+  const navAdminLabel = navAdmin.querySelector("[data-i18n]");
+  if (navAdminLabel) {
+    // keep data-i18n in step so applyLanguage() relabels it correctly after a language switch
+    navAdminLabel.dataset.i18n = state.user?.role === "MODERATOR" ? "navModeration" : "navAdmin";
+    navAdminLabel.textContent = t(navAdminLabel.dataset.i18n);
+  }
   document.getElementById("bell").hidden = !state.user;
   const route = (location.hash.split("/")[1] || "explore").replace("shop", "explore").replace("pay", "bookings");
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === route || (route === "" && a.dataset.nav === "explore")));
@@ -525,7 +536,14 @@ async function viewPay(id) {
   document.querySelectorAll("[data-method]").forEach(btn => btn.onclick = async () => {
     document.querySelectorAll("[data-method]").forEach(x => x.disabled = true);
     try {
-      await api(`/api/bookings/${b.id}/deposit`, { method: "POST", body: { method: btn.dataset.method } });
+      const res = await api(`/api/bookings/${b.id}/deposit`, { method: "POST", body: { method: btn.dataset.method } });
+      // Paymob: pay on its secure page; the deposit turns PAID when Paymob's signed webhook reaches the server.
+      if (res && res.checkoutUrl && res.checkoutUrl.startsWith("https://")) {
+        toast(t("payRedirect"));
+        sessionStorage.setItem("focus-booking", b.id);
+        location.href = res.checkoutUrl;
+        return;
+      }
       toast(t("paid"));
       sessionStorage.setItem("focus-booking", b.id);
       location.hash = "#/bookings";
@@ -634,7 +652,8 @@ function viewAccount() {
     document.getElementById("logout").onclick = logout;
     document.getElementById("pw-save").onclick = async () => {
       try {
-        await api("/api/auth/password", { method: "POST", body: { currentPassword: val("pw-old"), newPassword: val("pw-new") } });
+        const auth = await api("/api/auth/password", { method: "POST", body: { currentPassword: val("pw-old"), newPassword: val("pw-new") } });
+        if (auth && auth.token) setSession(auth); // other devices are logged out; this one gets a new token
         toast(t("passwordChanged"));
         document.getElementById("pw-old").value = document.getElementById("pw-new").value = "";
       } catch (e) { toast(e.message, true); }
@@ -645,6 +664,7 @@ function viewAccount() {
       if (!confirm(t("deleteConfirm"))) return;
       try {
         await api("/api/auth/delete-account", { method: "POST", body: { password: val("del-pw") } });
+        store.del("deviceToken"); // the account is gone, so its "trusted device" token is useless
         logout();
         toast(t("deleteDone"));
       } catch (e) { toast(e.message, true); }
@@ -653,6 +673,7 @@ function viewAccount() {
     return;
   }
   let mode = "login";
+  let draft = null; // sign-up fields kept in memory while the email-code screen is open, so "back" doesn't wipe them
   const draw = () => {
     $view.innerHTML = `
       <div class="tabs"><button data-m="login" class="${mode === "login" ? "on" : ""}">${t("login")}</button><button data-m="register" class="${mode === "register" ? "on" : ""}">${t("register")}</button></div>
@@ -670,6 +691,7 @@ function viewAccount() {
         : `<label>${t("loginId")}</label><input id="a-id" dir="ltr" autocomplete="username" autocapitalize="none">`}
         <label>${t("password")}</label><input id="a-pass" type="password" dir="ltr" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "register" ? t("passwordPh") : ""}">
         <button class="btn block" id="a-go">${mode === "login" ? t("login") : t("createAccount")}</button>
+        ${mode === "login" ? `<p style="text-align:center;margin-top:14px"><a href="#" id="a-forgot">${esc(t("forgotPassword"))}</a></p>` : ""}
       </div>
       ${REGION.showDemoAccounts ? `<div class="card sand">
         <div class="eyebrow">${t("demoAccounts")}</div>
@@ -683,19 +705,242 @@ function viewAccount() {
     document.querySelectorAll("#roles .chip").forEach(b => b.onclick = () => {
       role = b.dataset.r; document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x === b));
     });
-    document.getElementById("a-go").onclick = async () => {
+    if (mode === "register" && draft) {
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
+      set("a-name", draft.name); set("a-phone", draft.phone); set("a-user", draft.user); set("a-email", draft.email); set("a-pass", draft.pass);
+      role = draft.role;
+      document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x.dataset.r === role));
+    }
+    const forgot = document.getElementById("a-forgot");
+    if (forgot) forgot.onclick = ev => {
+      ev.preventDefault();
+      const typed = val("a-id").trim();
+      drawForgot(typed.includes("@") ? typed : "");
+    };
+    const goBtn = document.getElementById("a-go");
+    let goBusy = false;
+    goBtn.onclick = async () => {
+      if (goBusy) return; // a double tap must not send the request twice (it would issue two codes)
+      goBusy = true; goBtn.disabled = true;
       try {
         const auth = mode === "login"
-          ? await api("/api/auth/login", { method: "POST", body: { identifier: val("a-id").trim(), password: val("a-pass") } })
+          ? await api("/api/auth/login", { method: "POST", body: { identifier: val("a-id").trim(), password: val("a-pass"), deviceToken: store.get("deviceToken") || null } })
           : await api("/api/auth/register", { method: "POST", body: { email: val("a-email"), password: val("a-pass"), fullName: val("a-name"),
               phone: val("a-phone") || null, username: val("a-user").trim() || null, role } });
-        setSession(auth);
-        toast(t("welcome", { name: auth.user.fullName }));
-        const back = sessionStorage.getItem("after-login");
-        sessionStorage.removeItem("after-login");
-        location.hash = back || (auth.user.role === "CUSTOMER" ? "#/" : "#/owner");
+        if (auth.twoFactorRequired) {
+          // Sign-up: the server emailed a code to confirm the address. Keep what was typed in case the user goes back.
+          if (mode === "register") draft = { role, name: val("a-name"), phone: val("a-phone"), user: val("a-user"), email: val("a-email"), pass: val("a-pass") };
+          drawCode(auth, mode === "register" ? "register" : "login");
+          return;
+        }
+        finishLogin(auth);
       } catch (e) { toast(e.message, true); }
+      finally { goBusy = false; goBtn.disabled = false; }
     };
+  };
+
+  const finishLogin = auth => {
+    draft = null;
+    setSession(auth);
+    toast(t("welcome", { name: auth.user.fullName }));
+    const back = sessionStorage.getItem("after-login");
+    sessionStorage.removeItem("after-login");
+    location.hash = back || (auth.user.role === "CUSTOMER" ? "#/" : auth.user.role === "MODERATOR" ? "#/admin" : "#/owner");
+  };
+
+  // Step 2 of login: the 6-digit code that was emailed after the password was accepted.
+  // kind "register": same screen, but confirming the email address at sign-up (/api/auth/register/verify|resend).
+  const drawCode = (pending, kind = "login") => {
+    const base = kind === "register" ? "/api/auth/register" : "/api/auth/login";
+    let timer = null;
+    $view.innerHTML = `
+      <div class="card" style="margin-top:14px">
+        <h2 style="margin-top:0">${t("codeTitle")}</h2>
+        <p class="muted" dir="auto">${t(kind === "register" ? "codeSentSignup" : "codeSent", { email: `<bdi dir="ltr">${esc(pending.emailHint || "")}</bdi>` })}</p>
+        <label>${t("codeLabel")}</label>
+        <input id="a-code" dir="ltr" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:.4em;text-align:center;font-size:1.3rem">
+        <label class="toggle"><input type="checkbox" id="a-trust"> ${t("trustDevice")}</label>
+        <button class="btn block" id="a-verify">${t("verifyCode")}</button>
+        <button class="btn block ghost" id="a-resend" disabled></button>
+        <p style="text-align:center;margin-top:14px"><a href="#" id="a-back">${t(kind === "register" ? "backToSignup" : "backToLogin")}</a></p>
+      </div>`;
+    const resend = document.getElementById("a-resend");
+    const startCountdown = () => {
+      let left = 60;
+      clearInterval(timer);
+      const tick = () => {
+        // the user may have left this screen
+        if (!document.body.contains(resend)) { clearInterval(timer); return; }
+        resend.disabled = left > 0;
+        resend.textContent = left > 0 ? t("resendIn", { s: left }) : t("resendCode");
+        left--;
+      };
+      tick();
+      timer = setInterval(() => { tick(); if (left < -1) clearInterval(timer); }, 1000);
+    };
+    startCountdown();
+    const code = document.getElementById("a-code");
+    code.focus();
+    // Arabic keyboards type ٠١٢٣٤٥٦٧٨٩ (U+0660-0669) or ۰۱۲۳۴۵۶۷۸۹ (U+06F0-06F9): turn them into 0-9 first.
+    code.oninput = () => {
+      code.value = code.value
+        .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0))
+        .replace(/\D/g, "").slice(0, 6);
+    };
+    const backToPassword = () => { clearInterval(timer); draw(); };
+    document.getElementById("a-back").onclick = ev => { ev.preventDefault(); backToPassword(); };
+    // The code is no longer usable (expired, or too many wrong tries): start again from the password form.
+    // Also covers the 429 "Too many ... Try again later" answer when the account is locked.
+    // At sign-up, a 409 ("... already registered": the email was taken meanwhile) also sends the user back to the form.
+    const mustRestart = e => /log in again|expired|too many|try again|locked/i.test(e.message || "")
+      || (kind === "register" && /already/i.test(e.message || ""));
+    let resendBusy = false;
+    resend.onclick = async () => {
+      if (resendBusy) return;
+      resendBusy = true;
+      resend.disabled = true;
+      try {
+        await api(base + "/resend", { method: "POST", body: { challengeId: pending.challengeId } });
+        toast(t("codeResent"));
+        startCountdown();
+      } catch (e) {
+        toast(e.message, true);
+        if (mustRestart(e)) backToPassword(); else resend.disabled = false;
+      } finally { resendBusy = false; }
+    };
+    const verifyBtn = document.getElementById("a-verify");
+    let verifyBusy = false;
+    const verify = async () => {
+      if (verifyBusy) return; // Enter + click, or a double tap, must not send the code twice
+      if (code.value.length !== 6) { code.focus(); return; }
+      verifyBusy = true; verifyBtn.disabled = true;
+      try {
+        const auth = await api(base + "/verify", { method: "POST", body: {
+          challengeId: pending.challengeId, code: code.value, trustDevice: document.getElementById("a-trust").checked } });
+        clearInterval(timer);
+        if (auth.deviceToken) store.set("deviceToken", auth.deviceToken);
+        finishLogin(auth);
+      } catch (e) {
+        toast(e.message, true);
+        if (mustRestart(e)) backToPassword(); else { code.value = ""; code.focus(); }
+      } finally { verifyBusy = false; verifyBtn.disabled = false; }
+    };
+    verifyBtn.onclick = verify;
+    code.onkeydown = ev => { if (ev.key === "Enter") verify(); };
+  };
+
+  // "Forgot password?", step 1: the email address. The server answers the same whether or not it has an account.
+  const drawForgot = (prefill = "") => {
+    $view.innerHTML = `
+      <div class="card" style="margin-top:14px">
+        <h2 style="margin-top:0">${esc(t("resetTitle"))}</h2>
+        <p class="muted" dir="auto">${esc(t("resetIntro"))}</p>
+        <label>${esc(t("email"))}</label><input id="f-email" type="email" dir="ltr" autocomplete="email" autocapitalize="none">
+        <button class="btn block" id="f-send">${esc(t("sendCode"))}</button>
+        <p style="text-align:center;margin-top:14px"><a href="#" id="f-back">${esc(t("backToLogin"))}</a></p>
+      </div>`;
+    const email = document.getElementById("f-email");
+    email.value = prefill;
+    email.focus();
+    document.getElementById("f-back").onclick = ev => { ev.preventDefault(); mode = "login"; draw(); };
+    const sendBtn = document.getElementById("f-send");
+    let busy = false;
+    const send = async () => {
+      if (busy) return; // a double tap must not ask for two codes
+      if (!email.value.trim()) { email.focus(); return; }
+      busy = true; sendBtn.disabled = true;
+      try {
+        const pending = await api("/api/auth/password/forgot", { method: "POST", body: { email: email.value.trim() } });
+        drawReset(pending, email.value.trim());
+      } catch (e) { toast(e.message, true); }
+      finally { busy = false; sendBtn.disabled = false; }
+    };
+    sendBtn.onclick = send;
+    email.onkeydown = ev => { if (ev.key === "Enter") send(); };
+  };
+
+  // "Forgot password?", step 2: the emailed code and the new password. Success logs the user in.
+  const drawReset = (pending, typedEmail) => {
+    let timer = null;
+    $view.innerHTML = `
+      <div class="card" style="margin-top:14px">
+        <h2 style="margin-top:0">${esc(t("resetTitle"))}</h2>
+        <p class="muted" dir="auto">${t("resetCodeSent", { email: `<bdi dir="ltr">${esc(pending.emailHint || "")}</bdi>` })}</p>
+        <label>${esc(t("codeLabel"))}</label>
+        <input id="r-code" dir="ltr" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:.4em;text-align:center;font-size:1.3rem">
+        <label>${esc(t("newPassword"))}</label>
+        <input id="r-pass" type="password" dir="ltr" autocomplete="new-password" placeholder="${esc(t("passwordPh"))}">
+        <label class="toggle"><input type="checkbox" id="r-trust"> ${esc(t("trustDevice"))}</label>
+        <button class="btn block" id="r-go">${esc(t("resetBtn"))}</button>
+        <button class="btn block ghost" id="r-resend" disabled></button>
+        <p style="text-align:center;margin-top:14px"><a href="#" id="r-back">${esc(t("backToLogin"))}</a></p>
+      </div>`;
+    const resend = document.getElementById("r-resend");
+    const startCountdown = () => {
+      let left = 60;
+      clearInterval(timer);
+      const tick = () => {
+        if (!document.body.contains(resend)) { clearInterval(timer); return; } // the user left this screen
+        resend.disabled = left > 0;
+        resend.textContent = left > 0 ? t("resendIn", { s: left }) : t("resendCode");
+        left--;
+      };
+      tick();
+      timer = setInterval(() => { tick(); if (left < -1) clearInterval(timer); }, 1000);
+    };
+    startCountdown();
+    const code = document.getElementById("r-code");
+    const pass = document.getElementById("r-pass");
+    code.focus();
+    // Arabic keyboards type ٠١٢٣٤٥٦٧٨٩ (U+0660-0669) or ۰۱۲۳۴۵۶۷۸۹ (U+06F0-06F9): turn them into 0-9 first.
+    code.oninput = () => {
+      code.value = code.value
+        .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0))
+        .replace(/\D/g, "").slice(0, 6);
+    };
+    const back = () => { clearInterval(timer); drawForgot(typedEmail); };
+    document.getElementById("r-back").onclick = ev => { ev.preventDefault(); back(); };
+    // The code can't be used any more (expired, or too many wrong tries): ask for a new one.
+    const mustRestart = e => /start again|expired|too many|try again|locked/i.test(e.message || "");
+    let resendBusy = false;
+    resend.onclick = async () => {
+      if (resendBusy) return;
+      resendBusy = true;
+      resend.disabled = true;
+      try {
+        await api("/api/auth/password/forgot/resend", { method: "POST", body: { challengeId: pending.challengeId } });
+        toast(t("codeResent"));
+        startCountdown();
+      } catch (e) {
+        toast(e.message, true);
+        if (mustRestart(e)) back(); else resend.disabled = false;
+      } finally { resendBusy = false; }
+    };
+    const goBtn = document.getElementById("r-go");
+    let busy = false;
+    const submit = async () => {
+      if (busy) return; // Enter + click, or a double tap, must not send the code twice
+      if (code.value.length !== 6) { code.focus(); return; }
+      if (pass.value.length < 8) { pass.focus(); return; }
+      busy = true; goBtn.disabled = true;
+      try {
+        const auth = await api("/api/auth/password/reset", { method: "POST", body: {
+          challengeId: pending.challengeId, code: code.value, newPassword: pass.value,
+          trustDevice: document.getElementById("r-trust").checked } });
+        clearInterval(timer);
+        if (auth.deviceToken) store.set("deviceToken", auth.deviceToken);
+        finishLogin(auth);
+        toast(t("passwordResetDone"));
+      } catch (e) {
+        toast(e.message, true);
+        if (mustRestart(e)) back(); else if (/code/i.test(e.message || "")) { code.value = ""; code.focus(); }
+      } finally { busy = false; goBtn.disabled = false; }
+    };
+    goBtn.onclick = submit;
+    code.onkeydown = ev => { if (ev.key === "Enter") pass.focus(); };
+    pass.onkeydown = ev => { if (ev.key === "Enter") submit(); };
   };
   draw();
 }
@@ -843,16 +1088,17 @@ function bindVerificationForm() {
 
 // ---------- Admin: review shop owners' IDs ----------
 async function viewAdmin() {
-  if (!state.user || state.user.role !== "ADMIN") return needLogin(t("adminWhy"));
+  if (!state.user || (state.user.role !== "ADMIN" && state.user.role !== "MODERATOR")) return needLogin(t("moderatorWhy"));
   const status = sessionStorage.getItem("admin-tab") || "PENDING";
   $view.innerHTML = `
-    <h2>${t("idReviews")}</h2>
-    <div class="tabs" id="vtabs">${["PENDING", "APPROVED", "REJECTED", "REPORTED"].map(s =>
+    <h2>${state.user.role === "MODERATOR" ? t("moderationTitle") : t("idReviews")}</h2>
+    <div class="tabs" id="vtabs">${["PENDING", "APPROVED", "REJECTED", "REPORTED", "ACCOUNTS"].map(s =>
       `<button data-s="${s}" class="${s === status ? "on" : ""}">${t("vs_" + s)}</button>`).join("")}</div>
     <div id="vlist" style="margin-top:14px"><div class="empty">${t("loading")}</div></div>`;
   document.querySelectorAll("#vtabs button").forEach(b => b.onclick = () => { sessionStorage.setItem("admin-tab", b.dataset.s); viewAdmin(); });
   const el = document.getElementById("vlist");
   if (status === "REPORTED") return loadReportedReviews(el);
+  if (status === "ACCOUNTS") return loadAccounts(el);
   try {
     const list = await api("/api/admin/verifications?status=" + status);
     el.innerHTML = list.length ? list.map(v => `
@@ -917,6 +1163,90 @@ async function loadReportedReviews(el) {
   } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
+// Accounts: search users, ban/unban them; an admin can also turn a customer into a moderator and back.
+function loadAccounts(el) {
+  const q0 = sessionStorage.getItem("accounts-q") || "";
+  const banned0 = sessionStorage.getItem("accounts-banned") === "true";
+  el.innerHTML = `
+    <div class="card">
+      <input id="acc-q" type="search" placeholder="${esc(t("searchAccounts"))}" value="${esc(q0)}">
+      <label class="toggle"><input type="checkbox" id="acc-banned" ${banned0 ? "checked" : ""}> ${t("bannedOnly")}</label>
+    </div>
+    <div id="acc-list"><div class="empty">${t("loading")}</div></div>`;
+  const qInput = document.getElementById("acc-q");
+  const bannedBox = document.getElementById("acc-banned");
+  const listEl = document.getElementById("acc-list");
+  const me = state.user;
+  const isAdmin = me.role === "ADMIN";
+  const fmtDate = iso => iso ? new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+  let seq = 0;
+
+  const card = u => {
+    const isBanned = !!u.bannedAt;
+    const canBan = u.id !== me.id && u.role !== "ADMIN" && (u.role !== "MODERATOR" || isAdmin);
+    const contact = [u.email, u.username ? "@" + u.username : "", u.phone].filter(Boolean).map(esc).join(" · ");
+    const buttons = [];
+    if (canBan) buttons.push(isBanned
+      ? `<button class="btn small ghost" data-unban="${esc(u.id)}">${t("unban")}</button>`
+      : `<button class="btn small" data-ban="${esc(u.id)}">${t("ban")}</button>`);
+    if (isAdmin && u.id !== me.id && u.role === "CUSTOMER" && !isBanned)
+      buttons.push(`<button class="btn small ghost" data-role="MODERATOR" data-uid="${esc(u.id)}">${t("makeModerator")}</button>`);
+    if (isAdmin && u.id !== me.id && u.role === "MODERATOR")
+      buttons.push(`<button class="btn small ghost" data-role="CUSTOMER" data-uid="${esc(u.id)}">${t("removeModerator")}</button>`);
+    return `
+      <div class="card">
+        <div class="row between"><h3>${esc(u.fullName)}</h3>
+          ${isBanned ? `<span class="status CANCELLED">${t("bannedTag")}</span>` : `<span class="status">${esc(label("role", u.role))}</span>`}</div>
+        <div class="muted" dir="ltr" style="text-align:start">${contact}</div>
+        ${isBanned ? `<div class="muted">${esc(label("role", u.role))}</div>` : ""}
+        <div class="muted">${t("joined")}: ${esc(fmtDate(u.createdAt))}</div>
+        ${isBanned ? `<div class="muted">${t("banReasonLabel")}: ${esc(u.banReason || "—")} · ${esc(fmtDate(u.bannedAt))}</div>` : ""}
+        ${buttons.length ? `<div class="row wrap" style="gap:6px;margin-top:10px">${buttons.join("")}</div>` : ""}
+      </div>`;
+  };
+
+  const refresh = async () => {
+    const mine = ++seq; // ignore answers to searches the user has already typed past
+    const q = qInput.value.trim();
+    const banned = bannedBox.checked;
+    try { sessionStorage.setItem("accounts-q", q); sessionStorage.setItem("accounts-banned", String(banned)); } catch { /* storage off */ }
+    try {
+      const list = await api(`/api/admin/users?q=${encodeURIComponent(q)}&banned=${banned}`);
+      if (mine !== seq || !document.body.contains(listEl)) return;
+      listEl.innerHTML = list.length ? list.map(card).join("") : `<div class="empty">${t("noAccounts")}</div>`;
+      bind();
+    } catch (e) {
+      if (mine === seq) listEl.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  };
+
+  const act = async (promise, msg) => {
+    try { await promise; toast(msg); } catch (e) { toast(e.message, true); }
+    refresh();
+  };
+
+  const bind = () => {
+    listEl.querySelectorAll("[data-ban]").forEach(b => b.onclick = () => {
+      const reason = prompt(t("banPrompt"));
+      if (!reason || !reason.trim()) return;
+      act(api(`/api/admin/users/${b.dataset.ban}/ban`, { method: "POST", body: { reason: reason.trim() } }), t("banned"));
+    });
+    listEl.querySelectorAll("[data-unban]").forEach(b => b.onclick = () => {
+      if (!confirm(t("unbanConfirm"))) return;
+      act(api(`/api/admin/users/${b.dataset.unban}/unban`, { method: "POST" }), t("unbanned"));
+    });
+    listEl.querySelectorAll("[data-role]").forEach(b => b.onclick = () => {
+      if (b.dataset.role === "MODERATOR" && !confirm(t("makeModeratorConfirm"))) return;
+      act(api(`/api/admin/users/${b.dataset.uid}/role?role=${b.dataset.role}`, { method: "PATCH" }), t("roleChanged"));
+    });
+  };
+
+  let debounce = null;
+  qInput.oninput = () => { clearTimeout(debounce); debounce = setTimeout(refresh, 300); };
+  bannedBox.onchange = refresh;
+  refresh();
+}
+
 async function loadOwnerBookings(shopId, day) {
   const el = document.getElementById("o-bookings");
   try {
@@ -945,7 +1275,7 @@ async function loadOwnerBookings(shopId, day) {
 
 function shopForm(shop) {
   const s = shop || { shopType: "MEN", chairs: 1, slotIntervalMinutes: 15, homeServiceFee: 0, homeServiceRadiusKm: 10,
-    timeZone: REGION.timeZone || "Africa/Cairo", city: REGION.defaultCity, latitude: "", longitude: "" };
+    timeZone: REGION.timeZone || "", city: REGION.defaultCity, latitude: "", longitude: "" };
   $view.innerHTML = `
     <h2>${shop ? t("editShopTitle") : t("registerShop")}</h2>
     <div class="card">
@@ -1078,6 +1408,7 @@ async function route() {
   return viewExplore();
 }
 
+let lastRefresh = 0;
 (async function init() {
   applyLanguage();
   document.getElementById("lang").onclick = () => setLanguage(state.lang === "ar" ? "en" : "ar");
@@ -1086,6 +1417,22 @@ async function route() {
     state.categories = categories;
     REGION = { ...REGION, ...region };
   } catch { /* server down — keep defaults */ }
+  if (state.token) {
+    // Swap the token for a fresh one so active users stay logged in; a 401 here logs out (see api()).
+    try {
+      const auth = await api("/api/auth/refresh", { method: "POST" });
+      if (auth && auth.token) { setSession(auth); lastRefresh = Date.now(); }
+    } catch { /* offline or logged out — carry on */ }
+  }
+  // The phone app can stay open in the background for days: renew the token when it comes back (at most twice a day).
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible" || !state.token || Date.now() - lastRefresh < 12 * 3600 * 1000) return;
+    lastRefresh = Date.now();
+    try {
+      const auth = await api("/api/auth/refresh", { method: "POST" });
+      if (auth && auth.token) setSession(auth);
+    } catch { /* offline or logged out — carry on */ }
+  });
   window.addEventListener("hashchange", route);
   setInterval(refreshBadge, 60000);
   loadAd();

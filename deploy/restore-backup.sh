@@ -16,7 +16,13 @@ FILE="/opt/wecare/backups/$(basename "$1")"
 read -rp "This REPLACES all current data with $(basename "$FILE"). Type YES to continue: " ok
 [ "$ok" = "YES" ] || { echo "Cancelled."; exit 1; }
 
+"${COMPOSE[@]}" exec -T db pg_restore -l < "$FILE" > /dev/null || { echo "That backup file is damaged; nothing was changed." >&2; exit 1; }
+
 "${COMPOSE[@]}" stop app
+# Keep a copy of the data as it is right now, in case the wrong file was picked.
+SAFETY="/opt/wecare/backups/before-restore-$(date +%Y-%m-%d_%H%M%S).dump"
+"${COMPOSE[@]}" exec -T db pg_dump -U wecare -d wecare -Fc > "$SAFETY"
+echo "Current data saved to $SAFETY"
 "${COMPOSE[@]}" exec -T db pg_restore -U wecare -d wecare --clean --if-exists --no-owner < "$FILE"
 "${COMPOSE[@]}" start app
 echo "Restored. The app is starting again."

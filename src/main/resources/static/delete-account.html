@@ -50,45 +50,16 @@
         <input id="id" dir="ltr" autocomplete="username" autocapitalize="none" required>
         <label for="pw">Password</label>
         <input id="pw" type="password" dir="ltr" autocomplete="current-password" required>
+        <div id="code-box" hidden>
+          <label for="code">Code from your email / الرمز المرسل إلى بريدك</label>
+          <input id="code" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="123456">
+        </div>
         <button id="go" type="submit">Delete my account</button>
         <div class="msg" id="msg" role="status"></div>
       </form>
     </div>
     <p style="font-size:.9rem">Can't log in? Email <a href="mailto:wecareworkshop1@gmail.com">wecareworkshop1@gmail.com</a> from the address on your account and we'll delete it within 30 days.</p>
   </main>
-  <script>
-    const base = window.WECARE_API_BASE || "";
-    const msg = document.getElementById("msg");
-    const show = (text, ok) => { msg.textContent = text; msg.className = "msg " + (ok ? "ok" : "err"); };
-
-    async function call(path, body, token) {
-      const headers = { "Content-Type": "application/json" };
-      if (token) headers.Authorization = "Bearer " + token;
-      const res = await fetch(base + path, { method: "POST", headers, body: JSON.stringify(body) });
-      const text = await res.text();
-      const data = text ? JSON.parse(text) : null;
-      if (!res.ok) throw new Error(data?.detail || "Something went wrong. Please try again.");
-      return data;
-    }
-
-    document.getElementById("f").onsubmit = async (e) => {
-      e.preventDefault();
-      const identifier = document.getElementById("id").value.trim();
-      const password = document.getElementById("pw").value;
-      if (!confirm("Delete your We Care account for good? This can't be undone.")) return;
-      const go = document.getElementById("go");
-      go.disabled = true;
-      try {
-        const auth = await call("/api/auth/login", { identifier, password });
-        await call("/api/auth/delete-account", { password }, auth.token);
-        try { localStorage.removeItem("token"); localStorage.removeItem("user"); } catch { /* ignore */ }
-        e.target.reset();
-        show("Your account has been deleted. / تم حذف حسابك.", true);
-      } catch (err) {
-        show(err.message, false);
-        go.disabled = false;
-      }
-    };
-  </script>
+  <script src="delete-account.js"></script>
 </body>
 </html>

@@ -71,7 +71,7 @@ public class VerificationService {
             documents.save(document(v, IdDocument.Side.BACK, back));
         }
         owner.setVerificationStatus(VerificationStatus.PENDING);
-        for (User admin : users.findByRole(Role.ADMIN)) {
+        for (User admin : users.findByRoleIn(List.of(Role.ADMIN, Role.MODERATOR))) {
             notifications.notify(admin, NotificationType.VERIFICATION_SUBMITTED, owner.getFullName());
         }
         return mine(caller);

@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -35,13 +36,15 @@ public class ShopManagementService {
     private final BookingPolicy policy;
 
     private final String defaultTimeZone;
+    private final Clock clock;
 
     public ShopManagementService(ShopRepository shops, UserRepository users,
                                  ServiceOfferingRepository offerings, BookingRepository bookings,
                                  ReviewRepository reviews, DepositService deposits,
                                  NotificationService notifications, BookingPolicy policy,
-                                 @Value("${app.region.time-zone:UTC}") String defaultTimeZone) {
+                                 @Value("${app.region.time-zone}") String defaultTimeZone, Clock clock) {
         this.defaultTimeZone = defaultTimeZone;
+        this.clock = clock;
         this.shops = shops;
         this.users = users;
         this.offerings = offerings;
@@ -132,14 +135,18 @@ public class ShopManagementService {
 
     @Transactional(readOnly = true)
     public List<BookingResponse> shopBookings(AuthUser owner, Long shopId, LocalDate from, LocalDate to) {
-        ownedShop(owner, shopId);
-        return bookings.findByShopIdAndStartTimeBetweenOrderByStartTime(shopId, from.atStartOfDay(),
-                to.plusDays(1).atStartOfDay()).stream()
+        Shop shop = ownedShop(owner, shopId);
+        // No date given: "today" in the shop's own time zone, not the server's (which may be UTC).
+        LocalDate start = from != null ? from : LocalDate.now(clock.withZone(ZoneId.of(shop.getTimeZone())));
+        LocalDate end = to != null ? to : start;
+        return bookings.findByShopIdAndStartTimeBetweenOrderByStartTime(shopId, start.atStartOfDay(),
+                end.plusDays(1).atStartOfDay()).stream()
                 .map(b -> BookingResponse.of(b, policy.freeCancellationHours())).toList();
     }
 
     public BookingResponse updateBookingStatus(AuthUser owner, Long bookingId, BookingStatus status) {
-        Booking b = bookings.findById(bookingId).orElseThrow(() -> ApiException.notFound("Booking"));
+        // Locked so it can't race the customer cancelling the same booking (see BookingService.ownBooking).
+        Booking b = bookings.findByIdForUpdate(bookingId).orElseThrow(() -> ApiException.notFound("Booking"));
         ownedShop(owner, b.getShop().getId());
         if (status == BookingStatus.PENDING) {
             throw ApiException.badRequest("Cannot move a booking back to PENDING");

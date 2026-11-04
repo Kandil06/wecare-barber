@@ -28,6 +28,10 @@ services:
       POSTGRES_USER: wecare
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD in deploy/.env}
       TZ: Africa/Cairo
+    # Only on the server itself (127.0.0.1), never the internet: lets you open the database
+    # from DBeaver on your PC through an SSH tunnel.
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -56,12 +60,34 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      # Email login codes (two-factor). Without MAIL_HOST nobody can log in, so set these in deploy/.env first.
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-We Care <noreply@wecareworkshop.com>}
+      # Demo logins for the App Store / Play reviewers skip the code (comma-separated emails).
+      TWO_FACTOR_EXEMPT_EMAILS: ${TWO_FACTOR_EXEMPT_EMAILS:-}
+      # Emergency off switch: set TWO_FACTOR_ENABLED=false in deploy/.env, then `docker compose up -d app`.
+      TWO_FACTOR_ENABLED: ${TWO_FACTOR_ENABLED:-true}
+      # Sign-up must confirm its email with a code too. Set TWO_FACTOR_VERIFY_SIGNUP=false to turn only that off.
+      TWO_FACTOR_VERIFY_SIGNUP: ${TWO_FACTOR_VERIFY_SIGNUP:-true}
+      # Online deposits. Stay off (none) until PAYMENT_PROVIDER=paymob and the PAYMOB_* keys are in deploy/.env.
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-none}
+      PAYMOB_SECRET_KEY: ${PAYMOB_SECRET_KEY:-}
+      PAYMOB_PUBLIC_KEY: ${PAYMOB_PUBLIC_KEY:-}
+      PAYMOB_HMAC_SECRET: ${PAYMOB_HMAC_SECRET:-}
+      PAYMOB_INTEGRATION_IDS: ${PAYMOB_INTEGRATION_IDS:-}
+      PAYMOB_BASE_URL: ${PAYMOB_BASE_URL:-https://accept.paymob.com}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://${DOMAIN}}
       # The app sits behind Caddy, so trust its X-Forwarded-* headers (real https URL and client IP).
       SERVER_FORWARD_HEADERS_STRATEGY: native
       # Use at most 60% of the container's memory for Java, so the server never runs out.
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
       TZ: Africa/Cairo
     mem_limit: 1800m
+    # Lets requests in progress finish on a redeploy (Spring waits up to 30 s; Docker would kill after 10 s).
+    stop_grace_period: 40s
     labels:
       autoheal: "true"
     healthcheck:

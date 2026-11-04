@@ -66,6 +66,13 @@ public class Booking {
 
     private Instant depositPaidAt;
 
+    /**
+     * Unguessable reference of the customer's latest hosted checkout (Paymob special_reference). The return page
+     * looks the booking up by it, so nobody can read another booking's payment status by trying ids.
+     */
+    @Column(length = 64, unique = true)
+    private String paymentCheckoutRef;
+
     @OneToOne(mappedBy = "booking", fetch = FetchType.LAZY)
     private Review review;
 
@@ -113,6 +120,8 @@ public class Booking {
     public void setPaymentReference(String paymentReference) { this.paymentReference = paymentReference; }
     public Instant getDepositPaidAt() { return depositPaidAt; }
     public void setDepositPaidAt(Instant depositPaidAt) { this.depositPaidAt = depositPaidAt; }
+    public String getPaymentCheckoutRef() { return paymentCheckoutRef; }
+    public void setPaymentCheckoutRef(String paymentCheckoutRef) { this.paymentCheckoutRef = paymentCheckoutRef; }
     public Review getReview() { return review; }
     public Instant getCreatedAt() { return createdAt; }
 }

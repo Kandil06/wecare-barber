@@ -1,0 +1,139 @@
+# Next steps – We Care
+
+Last updated: 2026-11-05
+
+## Paymob payments (2026-11-05) — built and tested, NOT deployed yet
+- Done: `PaymobGateway` (Intention API + Unified Checkout), webhook `POST /api/payments/paymob/webhook`
+  (HMAC-SHA512, constant-time, 401 on a bad/missing hmac, marks the deposit paid once, refunds payments that
+  arrive for an already-cancelled booking), return page `GET /payments/paymob/return`, refunds through Paymob.
+  `./mvnw test`: 93 tests, 0 failures.
+- Off by default: `PAYMENT_PROVIDER` stays `none` until you set it. Don't set it until all keys are in.
+- Not deployed: the session that built it wasn't allowed to write to the server. Deploy yourself:
+  ```
+  ssh root@2.31.136.164 "cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T db pg_dump -U wecare -d wecare -Fc > backups/wecare-before-paymob.dump && ls -la backups/wecare-before-paymob.dump"
+  deploy\publish.bat
+  curl -s -o NUL -w "%{http_code}\n" -X POST "https://wecareworkshop.com/api/payments/paymob/webhook?hmac=bad" -H "Content-Type: application/json" -d "{\"type\":\"TRANSACTION\",\"obj\":{\"id\":1}}"
+  ```
+  The last command must print `401`.
+- Later, to switch payments on, add to `/opt/wecare/deploy/.env` on the server (values from the Paymob
+  dashboard, never in chat or git), then run `deploy\publish.bat` again:
+  `PAYMENT_PROVIDER=paymob`, `PAYMOB_SECRET_KEY`, `PAYMOB_PUBLIC_KEY`, `PAYMOB_HMAC_SECRET`,
+  `PAYMOB_INTEGRATION_IDS` (comma list), optional `PAYMOB_BASE_URL` (default https://accept.paymob.com) and
+  `APP_PUBLIC_URL` (default https://$DOMAIN). If any required key is missing the app refuses to start and names it.
+- In the Paymob dashboard set the transaction processed callback to
+  `https://wecareworkshop.com/api/payments/paymob/webhook` and the response callback to
+  `https://wecareworkshop.com/payments/paymob/return` (the app also sends both with each payment).
+- Test with Paymob test-mode keys first, then live keys.
+- Mobile apps: not tested on a device. Capacitor may open the Paymob page outside the app (system browser);
+  check on a phone that the customer can get back to the app and sees the deposit as paid.
+
+## Decision
+**Production host: Hetzner Cloud CX23** (2 vCPU, 4 GB, Germany) with the `deploy/` stack
+(Caddy HTTPS, PostgreSQL 17, nightly backups, autoheal). About €6/month for the server plus €1.20 for backups.
+Railway (`railway.json`) is kept only as a fallback and isn't hardened.
+
+## Done (not committed yet, `./mvnw test` passes: 28 tests)
+- **Deploy unblocked:** restored `.dockerignore` (it was deleted, and `deploy/publish.bat` packs it by name).
+  It now also keeps `wecare-secrets.bat`, `deploy/.env`, `deploy/server-ip.txt`, `.env*` and `backups/` out of the image.
+- **Prod secret guard:** the `prod` profile has no default for `APP_JWT_SECRET`, and `JwtService` refuses
+  the public `dev-only-…` secret when `prod` is active.
+- **H2 console** is only reachable when it's enabled (`h2` profile). Frames are denied otherwise. Prod CORS
+  allows only the iOS and Android app origins.
+- **Booking races:** cancel, review, pay, the owner's status change and account deletion now lock the booking
+  row (`findByIdForUpdate` and the new `…ForUpdate` queries). This prevents lost updates and double refunds.
+- **Errors:** duplicate rows give 409 (not 500), oversized uploads 413, missing params and parts 400.
+  Unexpected errors give a generic 500, with details logged on the server only. Parser messages aren't echoed.
+- **DB:** `hibernate.default_batch_fetch_size: 50` (removes most N+1 queries) and Hikari `connection-timeout: 10s`.
+- **Time zone:**
+  - The owner calendar's default "today" uses the shop's zone.
+  - The web `today()` uses `REGION.timeZone`, not UTC.
+  - No hardcoded `"UTC"` or `"Africa/Cairo"` remains in Java or JS. Everything comes from `app.region.time-zone`.
+- **Server:**
+  - Docker:
+    - The app runs as a non-root user.
+    - JVM memory flags are in the image.
+    - A 40 s stop grace period lets requests finish on a redeploy.
+  - Caddy:
+    - 12 MB body limit.
+    - Retries for 15 s while the app restarts.
+    - HSTS with includeSubDomains, X-Frame-Options and Permissions-Policy headers.
+    - 1-hour cache on JS and CSS.
+  - Backups:
+    - Each dump is checked with `pg_restore -l`.
+    - A restore refuses damaged files and saves a `before-restore-*.dump` copy first.
+- `deploy/PUBLISH-GUIDE.md` costs updated in euros (Hetzner raised prices in 2026).
+
+## Not verified here
+- **Docker image build and the `Caddyfile`:** Docker Desktop wasn't running. Check them before publishing (commands below).
+- **Gradle wrapper 8.14.3 → 9.7.1** (`mobile/android/gradle/wrapper/gradle-wrapper.properties`) is still
+  uncommitted and untested, because no Android SDK is installed. Don't commit it until an Android build passes, or revert it:
+  `git checkout -- mobile/android/gradle/wrapper/gradle-wrapper.properties`
+
+## Manual steps (you)
+1. Start Docker Desktop, then check the image and the Caddy config:
+   ```
+   docker build -t wecare-app:test .
+   docker run --rm -e DOMAIN=example.com -v "%CD%\deploy\Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   ```
+2. Review and commit (no secrets in the diff; checked):
+   ```
+   git add .dockerignore Dockerfile deploy src NEXT_STEPS.md
+   git diff --cached
+   git commit -m "Harden Hetzner deploy, lock booking changes, fix time zones and error handling"
+   ```
+3. Domain bought: **wecareworkshop.com** (Spaceship, 2026-11-04). Follow `deploy/PUBLISH-GUIDE.md` steps 2–8: SSH key, create the CX23, DNS, then `deploy\publish.bat`.
+   `server-deploy.sh` generates `APP_JWT_SECRET` and `DATABASE_PASSWORD` on the server.
+4. Set the iOS and Android API URL to `https://wecareworkshop.com` before store builds.
+
+## Pending (from the optimization study, `00-SYNTHESIS.md` tiers)
+Needs your decision first:
+- Login rate-limit thresholds and the Arabic/English 429 message.
+- The owner calendar's maximum date range (62 days proposed) and default page sizes.
+- Payment provider for Egypt (e.g. Paymob or Fawry). Before enabling one, make refunds idempotent and run them after commit.
+- Off-site backup location (Hetzner Storage Box?). Check Egypt's PDPL 151/2020 for the national ID images.
+- ID document retention period after approve or reject.
+- Arabic currency map in `i18n.js`: keep only EGP?
+
+Planned work:
+- Flyway baseline, then `ddl-auto: validate` (needs `pg_dump -s` from the server).
+- FK indexes (`bookings.customer_id`, `shops.owner_id`, `service_offerings.shop_id`, `id_verifications.user_id`).
+- Search: filter in SQL instead of in memory, and batch availability checks.
+- Pagination for `/api/bookings/mine` and reviews, backward compatible.
+- Token revocation (a `tokenVersion` claim).
+- ID photo encryption.
+- Actuator readiness health check.
+- Upload magic-byte check.
+- DTO size limits.
+- Frontend: stale search responses, request timeout, offline text, pause polling when hidden, self-hosted fonts, accessibility.
+- CI (`./mvnw -B test`) once the GitHub remote exists. `gh` isn't installed; run `gh auth login` yourself after installing it.
+
+## Continue
+```
+cd C:\Users\moham\wecare-barber
+mvnw.cmd test
+mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=h2
+```
+
+
+## Email two-factor login (2026-11-04) - DEPLOYED to wecareworkshop.com on 2026-11-04
+Status: deployed with Omar's OK (publish steps run by hand, app healthy). Brevo domain wecareworkshop.com shows "Authenticated" (Brevo code, DKIM x2, DMARC); MAIL_* lines are in /opt/wecare/deploy/.env on the server. Steps 1 and 2 below are done; 3 to 5 are still open. See deploy/PUBLISH-GUIDE.md, "Email login codes (Brevo)", for the emergency off switch.
+Done: after the password, everyone gets a 6-digit code by email (10 min, 5 tries, resend after 60 s, "trust this device" for 30 days). Server: `TwoFactorService`, `LoginCodeMailer`, `/api/auth/login/verify`, `/api/auth/login/resend`. Web: code screen in `app.js`. Tests: `TwoFactorLoginTest`, full `mvnw test` passes (39).
+Not done / for you:
+1. Create a mail account (Brevo free plan), verify wecareworkshop.com there and add its DNS records on Spaceship.
+2. Put MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM in deploy/.env on the server BEFORE deploying: with MAIL_HOST empty nobody can log in on the live site.
+3. Set TWO_FACTOR_EXEMPT_EMAILS to the store-review demo logins, if they are used.
+4. In mobile/ run `npm run sync` so the apps get the new screen.
+5. Locally the code is printed in the server log (dev profile).
+5b. Email check at sign-up (built 2026-11-04, tested locally, NOT deployed yet): new accounts must type an emailed 6-digit code before the account exists (`SignupVerificationService`, `PendingRegistration`, `/api/auth/register/verify`, `/api/auth/register/resend`; test `SignupVerificationTest`). Setting `TWO_FACTOR_VERIFY_SIGNUP` (default true; `false` in `.env` turns only this off, `TWO_FACTOR_ENABLED=false` turns all codes off). It needs the web sign-up screen update (app.js) and a new mobile build (`npm run sync`) before it goes live: old app versions cannot finish sign-up while it is on. Deploy only when you say so: deploy\publish.bat.
+6. Deployed 2026-11-04. For later versions run deploy\publish.bat (only when you say so).
+7. Test a real login on https://wecareworkshop.com with your own email: the code should arrive from noreply@wecareworkshop.com.
+
+
+## Moderator role (2026-11-04) - done locally, NOT deployed
+Done: new `MODERATOR` role. A moderator can check shop owners' IDs, handle reported reviews, search accounts and ban / unban accounts (web: **Moderation** tab). They can't feature shops, change roles, touch `/api/owner/**`, or ban an admin or another moderator. Nobody can sign up as a moderator: the admin promotes an existing customer (`PATCH /api/admin/users/{id}/role?role=MODERATOR`). Banned users get 403 at login and their tokens stop working. Dev demo login: `moderator@wecare.app` / `password123` (only with `seed-demo-admin`, so never in prod). Details in README.md, "Moderator role".
+Database: two new nullable columns on `users`, `banned_at` and `ban_reason`. Dev and prod both use `ddl-auto: update` (set once at the top of `application.yml`; the `prod` profile and `deploy/docker-compose.prod.yml` don't override it; only the test `h2` profile uses `create-drop`), so Hibernate adds them by itself on the first start. Existing rows get NULL (= not banned). No migration script needed for the columns.
+Hibernate's `update` never changes the existing check constraint on `users.role`, so the new `RoleConstraintUpdater` rewrites `users_role_check` from the `Role` enum at every startup (PostgreSQL only, before the seeders run). No manual SQL is needed. Not yet tried against PostgreSQL: Docker Desktop was off on 2026-11-04, so check the app starts cleanly with `run-wecare.bat` and the log shows `users.role may be: ...`.
+For you:
+1. Deploy only when you say so (`deploy\publish.bat`).
+2. After deploy, log in as admin, open **Admin → Accounts**, and press **Make moderator** on an existing customer account.
+3. In mobile/ run `npm run sync` so the apps get the new screens.

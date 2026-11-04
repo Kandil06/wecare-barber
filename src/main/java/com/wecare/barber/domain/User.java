@@ -40,6 +40,15 @@ public class User {
     /** Set when the user deletes their account; the row stays (anonymised) so shop booking history adds up. */
     private Instant deletedAt;
 
+    /** Set when a moderator or admin bans the account: it can't log in and its tokens stop working. */
+    private Instant bannedAt;
+
+    @Column(length = 500)
+    private String banReason;
+
+    /** Goes up when every existing token must stop working (password change, ban, deletion). Null on old rows = 0. */
+    private Integer tokenVersion;
+
     protected User() {
     }
 
@@ -77,4 +86,11 @@ public class User {
     public Instant getDeletedAt() { return deletedAt; }
     public boolean isDeleted() { return deletedAt != null; }
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
+    public Instant getBannedAt() { return bannedAt; }
+    public String getBanReason() { return banReason; }
+    public boolean isBanned() { return bannedAt != null; }
+    public void ban(Instant at, String reason) { this.bannedAt = at; this.banReason = reason; }
+    public void unban() { this.bannedAt = null; this.banReason = null; }
+    public int getTokenVersion() { return tokenVersion == null ? 0 : tokenVersion; }
+    public void bumpTokenVersion() { this.tokenVersion = getTokenVersion() + 1; }
 }

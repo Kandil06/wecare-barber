@@ -5,7 +5,8 @@ KEEP_DAYS="${KEEP_DAYS:-14}"
 
 dump() {
   f="/backups/wecare-$(date +%Y-%m-%d_%H%M).dump"
-  if pg_dump -h db -U wecare -d wecare -Fc -f "$f.part"; then
+  # The dump only counts once pg_restore can read its table of contents (catches a truncated file).
+  if pg_dump -h db -U wecare -d wecare -Fc -f "$f.part" && pg_restore -l "$f.part" > /dev/null; then
     mv "$f.part" "$f"
     echo "$(date) backup OK: $f ($(du -h "$f" | cut -f1))"
   else

@@ -31,8 +31,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith("Bearer ")) {
-            // Tokens are valid for 30 days, so also check the account still exists (it may have been deleted).
-            jwtService.parse(header.substring(7)).filter(u -> users.existsByIdAndDeletedAtIsNull(u.id())).ifPresent(user -> {
+            // Tokens are valid for days, so load the account each time: it must still exist and not be banned,
+            // its token version must match (a password change logs out other devices), and its role comes from
+            // the database, so promoting or demoting a moderator takes effect at once.
+            jwtService.parseWithVersion(header.substring(7))
+                    .flatMap(t -> users.findById(t.user().id())
+                            .filter(u -> u.getTokenVersion() == t.tokenVersion()))
+                    .filter(u -> !u.isDeleted() && !u.isBanned())
+                    .map(u -> new AuthUser(u.getId(), u.getEmail(), u.getRole()))
+                    .ifPresent(user -> {
                 var auth = new UsernamePasswordAuthenticationToken(user, null,
                         List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name())));
                 SecurityContextHolder.getContext().setAuthentication(auth);

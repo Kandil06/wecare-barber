@@ -7,22 +7,22 @@ the live server, or a Mac. Work through "Before you submit" first.
 
 | Step | Where | Done? |
 |---|---|---|
-| Put the server online at https://wecarebarber.com | [deploy/PUBLISH-GUIDE.md](../deploy/PUBLISH-GUIDE.md) | |
-| Check https://wecarebarber.com/privacy.html, /support.html and /delete-account.html open | browser | |
+| Put the server online at https://wecareworkshop.com | [deploy/PUBLISH-GUIDE.md](../deploy/PUBLISH-GUIDE.md) | |
+| Check https://wecareworkshop.com/privacy.html, /support.html and /delete-account.html open | browser | |
 | Create the reviewer demo accounts: `SEED_DEMO_DATA=true` and a `DEMO_PASSWORD` in `.env`, publish once, then set it back to `false` | server | |
 | AdMob: create the Android and iOS apps, put the **app** IDs in `app.config.json` and the **ad unit** IDs in the server's `.env` (`ADMOB_*`) | admob.google.com | |
-| Put `app-ads.txt` (the line AdMob gives you) at https://wecarebarber.com/app-ads.txt | server | |
+| Put `app-ads.txt` (the line AdMob gives you) at https://wecareworkshop.com/app-ads.txt | server | |
 | Optional: replace the starter icon in `assets/` with a designer's version, then `npm run assets` | | |
 | `npm run sync`, then build the signed release | Android Studio / Xcode | |
 
-The app uses `https://wecarebarber.com` (`apiBaseUrl` in `app.config.json`). If you use a different domain,
+The app uses `https://wecareworkshop.com` (`apiBaseUrl` in `app.config.json`). If you use a different domain,
 change it there and run `npm run sync` before building.
 
 ## Links for both stores
 
-* Privacy policy: `https://wecarebarber.com/privacy.html`
-* Account deletion: `https://wecarebarber.com/delete-account.html`
-* Support: `https://wecarebarber.com/support.html`
+* Privacy policy: `https://wecareworkshop.com/privacy.html`
+* Account deletion: `https://wecareworkshop.com/delete-account.html`
+* Support: `https://wecareworkshop.com/support.html`
 * Contact email: `wecareworkshop1@gmail.com`
 
 ## Store listing text

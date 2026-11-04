@@ -160,15 +160,18 @@ public class BookingService {
 
     @Transactional
     public BookingResponse payDeposit(AuthUser caller, Long bookingId, PaymentMethod method) {
-        Booking b = bookings.findByIdForUpdate(bookingId)
-                .filter(x -> x.getCustomer().getId().equals(caller.id()))
-                .orElseThrow(() -> ApiException.notFound("Booking"));
-        deposits.pay(b, method);
-        return response(b);
+        Booking b = ownBooking(caller, bookingId);
+        String checkoutUrl = deposits.pay(b, method);
+        return response(b).withCheckoutUrl(checkoutUrl);
     }
 
+    /**
+     * The caller's booking, row-locked until the transaction ends. A customer cancel, the shop's
+     * confirm/cancel/no-show and a double-tapped review or payment then run one after the other,
+     * so none of them overwrites the other's status or deposit change.
+     */
     private Booking ownBooking(AuthUser caller, Long bookingId) {
-        return bookings.findById(bookingId)
+        return bookings.findByIdForUpdate(bookingId)
                 .filter(b -> b.getCustomer().getId().equals(caller.id()))
                 .orElseThrow(() -> ApiException.notFound("Booking"));
     }

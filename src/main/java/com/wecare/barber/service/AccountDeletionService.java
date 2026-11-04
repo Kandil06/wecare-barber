@@ -78,7 +78,7 @@ public class AccountDeletionService {
 
         // The customer's own bookings: open ones are cancelled with the same rules as cancelling by hand,
         // and the home address and notes are wiped from all of them.
-        for (Booking b : bookings.findByCustomerIdOrderByStartTimeDesc(userId)) {
+        for (Booking b : bookings.findByCustomerIdForUpdate(userId)) {
             if (b.getStatus().blocksSlot()) {
                 deposits.onCustomerCancel(b);
                 b.setStatus(BookingStatus.CANCELLED);
@@ -92,7 +92,7 @@ public class AccountDeletionService {
         // A shop owner's shops disappear from search; their customers are told and refunded.
         for (Shop shop : shops.findByOwnerId(userId)) {
             shop.setActive(false);
-            for (Booking b : bookings.findByShopIdAndStatusIn(shop.getId(), OPEN)) {
+            for (Booking b : bookings.findByShopIdAndStatusInForUpdate(shop.getId(), OPEN)) {
                 deposits.onShopCancel(b);
                 b.setStatus(BookingStatus.CANCELLED);
             }
@@ -114,6 +114,7 @@ public class AccountDeletionService {
         user.setPasswordHash(encoder.encode(UUID.randomUUID().toString())); // nobody knows it, so no login
         user.setVerificationStatus(null);
         user.setDeletedAt(Instant.now(clock));
+        user.bumpTokenVersion();
         log.info("Deleted account {}", userId);
     }
 }

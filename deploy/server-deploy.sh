@@ -49,7 +49,7 @@ fi
 # ---------- 2. Settings and passwords (asked once, kept in deploy/.env) ----------
 if [ ! -f "$ENV_FILE" ]; then
   say "First-time settings"
-  read -rp "Your domain (for example wecarebarber.com, without www): " DOMAIN
+  read -rp "Your domain (for example wecareworkshop.com, without www): " DOMAIN
   DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#www.}"; DOMAIN="${DOMAIN%%/*}"
   read -rp "Admin email (your login as platform admin): " ADMIN_EMAIL
   read -rsp "Admin password (12+ characters, or press Enter to generate one): " ADMIN_PASSWORD; echo

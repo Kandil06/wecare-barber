@@ -11,8 +11,15 @@ spring:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/wecare}
     username: ${DATABASE_USER:wecare}
     password: ${DATABASE_PASSWORD:wecare}
+    hikari:
+      # Fail after 10 s instead of hanging 30 s when every database connection is busy.
+      connection-timeout: 10000
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        # Loads lazy relations for up to 50 rows in one query instead of one query per row (N+1).
+        default_batch_fetch_size: 50
     hibernate:
       # Creates and updates tables to match the entities, never drops data.
       # Switch to "validate" + Flyway migrations once the schema settles.
@@ -20,6 +27,19 @@ spring:
   jackson:
     serialization:
       write-dates-as-timestamps: false
+  # SMTP server that sends the login codes (for example Brevo). Leave MAIL_HOST empty to skip email:
+  # in dev the code is then printed in the server log.
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   servlet:
     multipart:
       # ID photos for shop-owner verification (5 MB each, front + back)
@@ -28,6 +48,10 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # Caddy also compresses on the server; this covers running the app without Caddy.
+  compression:
+    enabled: true
+    mime-types: application/json,application/problem+json,text/html,text/css,text/javascript,application/javascript
 
 app:
   # Market settings. The apps read these from /api/config/app.
@@ -48,6 +72,25 @@ app:
     # Set these as environment variables; never write the real password in this file.
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
+  two-factor:
+    # After the password, everyone gets a 6-digit code by email (unless the device is trusted).
+    enabled: ${TWO_FACTOR_ENABLED:true}
+    # Sign-up also needs the emailed code, so nobody can register an address they don't own.
+    # Only applies while "enabled" is true. Off switch: TWO_FACTOR_VERIFY_SIGNUP=false.
+    verify-signup: ${TWO_FACTOR_VERIFY_SIGNUP:true}
+    mail-from: ${MAIL_FROM:We Care <noreply@wecareworkshop.com>}
+    code-ttl: PT10M
+    max-attempts: 5          # wrong codes (across resends and repeated logins) before the account is locked
+    lockout: PT30M           # how long the account can't ask for codes after that
+    resend-after: PT60S
+    max-sends: 5             # emails per login attempt
+    trust-device-for: P30D
+    # Accounts that never get a code, comma-separated (for the App Store / Play reviewers' demo logins).
+    exempt-emails: ${TWO_FACTOR_EXEMPT_EMAILS:}
+    log-codes: false
+  rate-limit:
+    # Limits on login, sign-up, code and password-reset requests (see AuthRateLimitFilter).
+    enabled: ${RATE_LIMIT_ENABLED:true}
   booking:
     # Return policy: the deposit is refunded only if the customer cancels at least this many hours
     # before the appointment. Later cancellations and no-shows get no money back.
@@ -57,7 +100,23 @@ app:
   jwt:
     # Override in production with a long random value: APP_JWT_SECRET
     secret: ${APP_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
-    ttl: P30D
+    # Tokens last a week; the web app swaps its token for a fresh one (POST /api/auth/refresh) each time it loads,
+    # so active users stay logged in. Changing the password, a ban or deletion revokes older tokens at once.
+    ttl: P7D
+  # The site's public address, e.g. https://wecareworkshop.com. Paymob sends its webhook and the customer back here.
+  public-url: ${APP_PUBLIC_URL:}
+  payments:
+    # none = no online payments (pay at the shop), demo = fake approvals (dev only), paymob = Paymob Egypt.
+    # The dev and h2 profiles below use demo.
+    provider: ${PAYMENT_PROVIDER:none}
+    paymob:
+      # From the Paymob dashboard (Settings > Account info / Developers). Never write the real values here.
+      base-url: ${PAYMOB_BASE_URL:https://accept.paymob.com}
+      secret-key: ${PAYMOB_SECRET_KEY:}
+      public-key: ${PAYMOB_PUBLIC_KEY:}
+      hmac-secret: ${PAYMOB_HMAC_SECRET:}
+      # Payment integration ids (card, wallet, Apple Pay...), comma-separated.
+      integration-ids: ${PAYMOB_INTEGRATION_IDS:}
   ads:
     enabled: true
     # Defaults are Google's public TEST ad unit IDs. In production set the ADMOB_* environment variables.
@@ -74,6 +133,9 @@ spring:
       on-profile: dev
 
 app:
+  two-factor:
+    # No mail server needed locally: the code is printed in the server log.
+    log-codes: true
   # Creates the demo accounts and shops if they are missing (safe to leave on: existing data is kept).
   seed-demo-data: ${SEED_DEMO_DATA:true}
   seed-demo-admin: true            # admin@wecare.app / password123, local development only
@@ -101,6 +163,15 @@ spring:
       ddl-auto: create-drop
 
 app:
+  # Every test request comes from one address, so the per-IP limits are off; RateLimitTest turns them on.
+  rate-limit:
+    enabled: false
+  two-factor:
+    # Off by default so the existing tests can log in with just a password;
+    # TwoFactorLoginTest switches it on for itself.
+    enabled: false
+    verify-signup: false
+    log-codes: true
   seed-demo-data: true
   seed-demo-admin: true
   show-demo-accounts: true
@@ -117,6 +188,13 @@ spring:
     password: ${DATABASE_PASSWORD}
 
 app:
+  jwt:
+    # No default in production: the app won't start until APP_JWT_SECRET is set.
+    # deploy/server-deploy.sh generates one into deploy/.env on the server.
+    secret: ${APP_JWT_SECRET}
+  cors:
+    # Only the iOS and Android apps. The web app is served from the same domain and needs no CORS.
+    allowed-origins: capacitor://localhost,https://localhost
   # Set SEED_DEMO_DATA=true once to create the demo accounts (useful for App Store / Play review).
   seed-demo-data: ${SEED_DEMO_DATA:false}
   # Demo accounts never include an admin in production. Set DEMO_PASSWORD to something only you and
@@ -124,6 +202,6 @@ app:
   seed-demo-admin: false
   demo-password: ${DEMO_PASSWORD:}   # required when SEED_DEMO_DATA=true
   payments:
-    # No real provider is built in yet: until one is added (see PaymentGateway) the deposit
-    # button tells customers online payment isn't available.
+    # none until PAYMENT_PROVIDER=paymob and the PAYMOB_* keys are set: the deposit button then tells
+    # customers online payment isn't available.
     provider: ${PAYMENT_PROVIDER:none}

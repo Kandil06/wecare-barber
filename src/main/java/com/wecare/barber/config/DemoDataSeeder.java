@@ -14,11 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.LocalTime;
 
-/** Dev-only sample data: an admin, a barber shop with every barber service, and a women's salon. */
+/**
+ * Dev-only sample data: an admin and a moderator (only when {@code app.seed-demo-admin} is on), a customer,
+ * a barber shop with every barber service, and a women's salon.
+ */
 @Component
 @ConditionalOnProperty(name = "app.seed-demo-data", havingValue = "true")
 public class DemoDataSeeder implements CommandLineRunner {
@@ -30,11 +35,16 @@ public class DemoDataSeeder implements CommandLineRunner {
     private final PasswordEncoder encoder;
     private final boolean seedAdmin;
     private final String demoPassword;
+    private final String timeZone;
+    private final Clock clock;
 
     public DemoDataSeeder(UserRepository users, ShopRepository shops, BookingRepository bookings,
                           ReviewRepository reviews, PasswordEncoder encoder,
                           @Value("${app.seed-demo-admin:false}") boolean seedAdmin,
-                          @Value("${app.demo-password:password123}") String demoPassword) {
+                          @Value("${app.demo-password:password123}") String demoPassword,
+                          @Value("${app.region.time-zone}") String timeZone, Clock clock) {
+        this.timeZone = timeZone;
+        this.clock = clock;
         this.seedAdmin = seedAdmin;
         this.demoPassword = demoPassword;
         this.users = users;
@@ -57,6 +67,10 @@ public class DemoDataSeeder implements CommandLineRunner {
         // The real admin comes from ADMIN_EMAIL / ADMIN_PASSWORD (AdminAccountInitializer).
         if (seedAdmin && !users.existsByEmailIgnoreCase("admin@wecare.app")) {
             users.save(new User("admin@wecare.app", pw, "Platform Admin", null, Role.ADMIN));
+        }
+        // Same gate as the admin: a moderator can't change platform settings, but it can see owners' ID photos.
+        if (seedAdmin && !users.existsByEmailIgnoreCase("moderator@wecare.app")) {
+            users.save(new User("moderator@wecare.app", pw, "Demo Moderator", null, Role.MODERATOR));
         }
         if (!users.existsByEmailIgnoreCase("customer@wecare.app")) {
             users.save(new User("customer@wecare.app", pw, "Demo Customer", "+201000000003", Role.CUSTOMER));
@@ -121,7 +135,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     /** A completed booking from last week with its review, so ratings show up in the demo. */
     private void pastVisit(User customer, Shop shop, int stars, String comment) {
         ServiceOffering service = shop.getServices().get(2);
-        LocalDateTime start = LocalDate.now().minusDays(7).atTime(15, 0);
+        LocalDateTime start = LocalDate.now(clock.withZone(ZoneId.of(timeZone))).minusDays(7).atTime(15, 0);
         Booking b = new Booking(shop, customer);
         b.getServices().add(service);
         b.setStartTime(start);
@@ -131,13 +145,13 @@ public class DemoDataSeeder implements CommandLineRunner {
         reviews.save(new Review(bookings.save(b), stars, comment));
     }
 
-    private static Shop shop(User owner, String name, ShopType type, String city, String address,
+    private Shop shop(User owner, String name, ShopType type, String city, String address,
                              double lat, double lng, int chairs) {
         Shop s = new Shop(owner, name);
         s.setShopType(type);
         s.setCity(city);
         s.setAddress(address);
-        s.setTimeZone("Africa/Cairo");
+        s.setTimeZone(timeZone);
         s.setLatitude(lat);
         s.setLongitude(lng);
         s.setChairs(chairs);

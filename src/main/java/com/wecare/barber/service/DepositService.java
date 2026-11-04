@@ -1,6 +1,7 @@
 package com.wecare.barber.service;
 
 import com.wecare.barber.domain.*;
+import com.wecare.barber.service.payment.CheckoutPaymentGateway;
 import com.wecare.barber.service.payment.PaymentGateway;
 import com.wecare.barber.service.payment.PaymentGateway.PaymentFailedException;
 import com.wecare.barber.web.ApiException;
@@ -55,7 +56,11 @@ public class DepositService {
         notifications.notify(b.getCustomer(), NotificationType.DEPOSIT_DUE, b, b.getDepositAmount());
     }
 
-    public void pay(Booking b, PaymentMethod method) {
+    /**
+     * Pays the deposit. Providers that charge directly mark it paid at once and this returns null; hosted-checkout
+     * providers (Paymob) return the page to send the customer to, and the deposit stays DUE until their webhook.
+     */
+    public String pay(Booking b, PaymentMethod method) {
         if (b.getStatus() != BookingStatus.CONFIRMED || b.getDepositStatus() != DepositStatus.DUE) {
             throw ApiException.badRequest(b.getDepositStatus() == DepositStatus.PAID
                     ? "Deposit already paid" : "The deposit can be paid once the barber confirms the booking");
@@ -63,6 +68,18 @@ public class DepositService {
         PaymentGateway pg = gateway.getIfAvailable();
         if (pg == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Online payment is not available yet");
+        }
+        if (pg instanceof CheckoutPaymentGateway checkout) {
+            String reference = checkoutReference(b);
+            String url;
+            try {
+                url = checkout.startCheckout(b, method, reference);
+            } catch (PaymentFailedException e) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "Payment could not start: " + e.getMessage());
+            }
+            b.setPaymentCheckoutRef(reference);
+            b.setPaymentMethod(method);
+            return url;
         }
         String ref;
         try {
@@ -74,6 +91,55 @@ public class DepositService {
         b.setPaymentReference(ref);
         b.setDepositPaidAt(Instant.now(clock));
         b.setDepositStatus(DepositStatus.PAID);
+        return null;
+    }
+
+    /** "WC-{bookingId}-{random}": unique per attempt (Paymob refuses a reused one) and unguessable. */
+    static String checkoutReference(Booking b) {
+        byte[] random = new byte[12];
+        RANDOM.nextBytes(random);
+        return "WC-" + b.getId() + "-" + java.util.HexFormat.of().formatHex(random);
+    }
+
+    /** The booking id inside a reference made by {@link #checkoutReference}, or null. */
+    public static Long bookingIdFromReference(String reference) {
+        if (reference == null) return null;
+        var m = java.util.regex.Pattern.compile("^WC-(\\d{1,18})-[0-9a-f]{24}$").matcher(reference);
+        return m.matches() ? Long.valueOf(m.group(1)) : null;
+    }
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    /**
+     * Paymob's signed webhook says the customer paid. Marks the deposit paid once; a repeat of the same webhook
+     * changes nothing. Returns what happened, for the log.
+     */
+    public String markPaidByProvider(Booking b, long amountCents, String paidCurrency, String transactionId,
+                                     PaymentMethod method) {
+        if (b.getDepositStatus() == DepositStatus.PAID) {
+            return transactionId.equals(b.getPaymentReference()) ? "already paid (repeat webhook)"
+                    : "already paid by transaction " + b.getPaymentReference() + ", new one " + transactionId + " needs a manual refund";
+        }
+        long expected = com.wecare.barber.service.payment.PaymobGateway.toCents(b.getDepositAmount());
+        if (amountCents != expected || !currency.equalsIgnoreCase(paidCurrency)) {
+            return "amount mismatch: got " + amountCents + " " + paidCurrency + ", expected " + expected + " " + currency
+                    + " (not marked paid)";
+        }
+        if (b.getStatus() != BookingStatus.CONFIRMED || b.getDepositStatus() != DepositStatus.DUE) {
+            // Paid on a booking that was cancelled meanwhile: give the money back.
+            try {
+                gateway.getObject().refund(transactionId, b.getDepositAmount());
+                return "booking is " + b.getStatus() + "/" + b.getDepositStatus() + ", payment refunded";
+            } catch (RuntimeException e) {
+                return "booking is " + b.getStatus() + "/" + b.getDepositStatus()
+                        + ", automatic refund failed, refund transaction " + transactionId + " by hand";
+            }
+        }
+        if (method != null) b.setPaymentMethod(method);
+        b.setPaymentReference(transactionId);
+        b.setDepositPaidAt(Instant.now(clock));
+        b.setDepositStatus(DepositStatus.PAID);
+        return "deposit marked paid";
     }
 
     /** The customer cancels: money back only when early enough. */

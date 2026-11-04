@@ -38,9 +38,12 @@ Dev mode creates each demo account (and the two demo shops) if it's missing. Eve
 | Email | Role |
 |---|---|
 | admin@wecare.app | ADMIN |
+| moderator@wecare.app | MODERATOR ("Demo Moderator") |
 | barber@wecare.app | SHOP_OWNER (owns "We Care - Barber Workshop", featured, offers home service) |
 | salon@wecare.app | SHOP_OWNER (owns "Rose Beauty Salon", a women's salon) |
 | customer@wecare.app | CUSTOMER |
+
+The admin and moderator demo accounts are only created when `app.seed-demo-admin` is on (dev and h2 profiles, never in prod).
 
 ## Production
 
@@ -68,7 +71,7 @@ Send `Authorization: Bearer <token>` for any endpoint that requires login.
 ### Auth
 | Method | Path | Body / notes |
 |---|---|---|
-| POST | `/api/auth/register` | `{email, password, fullName, username, phone, role}`. `username` is optional (made from the email if left out). Phones are stored in international form, so `010 0000 0003` becomes `+201000000003`. Set `role` to `CUSTOMER` (the default) or `SHOP_OWNER`. |
+| POST | `/api/auth/register` | `{email, password, fullName, username, phone, role}`. `username` is optional (made from the email if left out). Phones are stored in international form, so `010 0000 0003` becomes `+201000000003`. Set `role` to `CUSTOMER` (the default) or `SHOP_OWNER`; `ADMIN` or `MODERATOR` gives 400. |
 | POST | `/api/auth/login` | `{identifier, password}`. `identifier` is an email, username or phone (local or international format). Returns `{token, user}` |
 | GET | `/api/auth/me` | |
 
@@ -113,6 +116,24 @@ Send `Authorization: Bearer <token>` for any endpoint that requires login.
 | GET | `/api/admin/verifications/{id}/documents/FRONT\|BACK` | The ID photo or PDF |
 | POST | `/api/admin/verifications/{id}/approve` | Owner's shops become visible to customers |
 | POST | `/api/admin/verifications/{id}/reject` | `{reason}`. The owner sees the reason and can send again |
+| GET | `/api/admin/reviews/reported` | Reported reviews |
+| POST | `/api/admin/reviews/{id}/moderate?hide=true\|false` | Hide or show a review |
+| GET | `/api/admin/users?q=&banned=false` | Accounts matching name, email, username or phone (newest first, max 50). `banned=true` lists only banned accounts and ignores `q` |
+| POST | `/api/admin/users/{id}/ban` | `{reason}` (3–500 characters). The user can't log in (403) and their token stops working (401); a banned owner's shops are hidden. Their trusted 2FA devices are forgotten |
+| POST | `/api/admin/users/{id}/unban` | They can log in again |
+| PATCH | `/api/admin/users/{id}/role?role=MODERATOR\|CUSTOMER` | **Admin only.** Promotes a customer to moderator or back |
+
+The `/api/admin/users` endpoints return accounts as `{id, email, username, fullName, phone, role, verificationStatus, createdAt, bannedAt, banReason}`. Everything in this table except `featured` and `role` is open to moderators too.
+
+### Moderator role (`MODERATOR`)
+
+A moderator helps the admin keep the platform clean. In the web app they get the **Moderation** tab.
+
+* **Can:** check shop owners' IDs (approve / reject, see the ID photos), handle reported reviews, search accounts, and ban or unban accounts (with a reason the user doesn't see). New ID submissions notify moderators as well as admins.
+* **Can't:** feature shops (`PATCH /api/admin/shops/{id}/featured`), change roles, use any other `/api/admin/**` or `/api/owner/**` endpoint (403), ban or unban an admin or another moderator, or ban themselves. Banning an already banned account gives 409, unbanning one that isn't banned gives 409.
+* **How to make one:** nobody can sign up as a moderator. The admin promotes an existing customer account, in the web app under **Admin → Accounts → Make moderator**, or with `PATCH /api/admin/users/{id}/role?role=MODERATOR` (`role=CUSTOMER` turns it back). Only `CUSTOMER` ⇄ `MODERATOR` can be switched, and not on a banned account (400). The change takes effect on their next request (the server reads the role from the database each time); they may need to refresh the page to see the Moderation tab.
+* A moderator can delete their own account like a customer.
+* Demo login (dev): `moderator@wecare.app` / `password123`.
 
 ### Admin account and shop-owner ID checks
 

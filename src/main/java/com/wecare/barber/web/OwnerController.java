@@ -78,13 +78,12 @@ public class OwnerController {
         shops.removeService(me, shopId, serviceId);
     }
 
-    /** The shop's appointment book. Defaults to today only. */
+    /** The shop's appointment book. Defaults to today (in the shop's time zone) only. */
     @GetMapping("/shops/{shopId}/bookings")
     public List<BookingResponse> bookings(@AuthenticationPrincipal AuthUser me, @PathVariable Long shopId,
                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        LocalDate start = from == null ? LocalDate.now() : from;
-        return shops.shopBookings(me, shopId, start, to == null ? start : to);
+        return shops.shopBookings(me, shopId, from, to);
     }
 
     /** Status of the owner's ID check. Their shops are hidden from customers until it's APPROVED. */
