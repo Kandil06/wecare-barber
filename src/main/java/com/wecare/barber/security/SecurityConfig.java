@@ -72,7 +72,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/register", "/api/auth/register/verify", "/api/auth/register/resend", "/api/auth/login", "/api/auth/login/verify", "/api/auth/login/resend", "/api/auth/password/forgot", "/api/auth/password/forgot/resend", "/api/auth/password/reset").permitAll()
+                        .requestMatchers("/api/auth/register", "/api/auth/register/owner", "/api/auth/register/verify", "/api/auth/register/resend", "/api/auth/login", "/api/auth/login/verify", "/api/auth/login/resend", "/api/auth/password/forgot", "/api/auth/password/forgot/resend", "/api/auth/password/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/shops/**", "/api/catalog/**", "/api/config/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         // Paymob: its server calls the webhook (checked by HMAC, not a login), the customer's browser
@@ -80,6 +80,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/payments/paymob/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/payments/paymob/return").permitAll()
                         .requestMatchers(HttpMethod.GET, "/", "/*.html", "/*.css", "/*.js", "/favicon.ico").permitAll()
+                        // A shop owner whose ID isn't approved yet (SHOP_OWNER_PENDING, see JwtAuthFilter) can only send
+                        // their ID and see its status; the rest of the owner dashboard opens once it's approved.
+                        .requestMatchers("/api/owner/verification").hasAnyRole("SHOP_OWNER", "SHOP_OWNER_PENDING", "ADMIN")
                         .requestMatchers("/api/owner/**").hasAnyRole("SHOP_OWNER", "ADMIN")
                         // Moderators: ID checks, banning accounts and reported reviews. Everything else under /api/admin is admin-only.
                         .requestMatchers("/api/admin/verifications/**", "/api/admin/reviews/**").hasAnyRole("ADMIN", "MODERATOR")

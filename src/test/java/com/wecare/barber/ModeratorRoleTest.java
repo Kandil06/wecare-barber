@@ -34,8 +34,6 @@ class ModeratorRoleTest {
         String owner1 = register("mod-owner-a1@test.com", "SHOP_OWNER");
         call(get("/api/auth/me"), owner1, null, 200);
         String owner2 = register("mod-owner-a2@test.com", "SHOP_OWNER");
-        submitId(owner1);
-        submitId(owner2);
 
         long v1 = verificationIdFor(mod, "mod-owner-a1@test.com");
         long v2 = verificationIdFor(mod, "mod-owner-a2@test.com");
@@ -111,7 +109,6 @@ class ModeratorRoleTest {
         // Shop owner: banning hides the shop, unbanning brings it back
         String owner = register("mod-ban-owner@test.com", "SHOP_OWNER");
         long ownerId = me(owner);
-        submitId(owner);
         call(post("/api/admin/verifications/" + verificationIdFor(mod, "mod-ban-owner@test.com") + "/approve"), mod, null, 200);
         long shopId = call(post("/api/owner/shops"), owner, """
                 {"name":"Moderation Test Shop","shopType":"MEN","city":"Cairo",
@@ -209,12 +206,6 @@ class ModeratorRoleTest {
         return call(get("/api/auth/me"), token, null, 200).get("id").asLong();
     }
 
-    private void submitId(String owner) throws Exception {
-        mvc.perform(multipart("/api/owner/verification").file(idPhoto("front")).file(idPhoto("back"))
-                        .param("idNumber", "2900 1011 234567").header("Authorization", "Bearer " + owner))
-                .andExpect(status().isCreated());
-    }
-
     private long verificationIdFor(String token, String email) throws Exception {
         for (JsonNode v : call(get("/api/admin/verifications"), token, null, 200)) {
             if (v.get("email").asText().equals(email)) return v.get("id").asLong();
@@ -235,7 +226,19 @@ class ModeratorRoleTest {
                 {"identifier":"%s","password":"password123"}""".formatted(identifier), 200).get("token").asText();
     }
 
+    /** Barber sign-up: account, location and ID in one multipart form. The ID then waits for a moderator. */
+    private String registerOwner(String email) throws Exception {
+        String res = mvc.perform(multipart("/api/auth/register/owner").file(idPhoto("front")).file(idPhoto("back"))
+                        .param("email", email).param("password", "password123").param("fullName", "Test")
+                        .param("city", "Cairo").param("area", "Zamalek").param("address", "12 Brazil St")
+                        .param("latitude", "30.0626").param("longitude", "31.2197")
+                        .param("idNumber", "2900 1011 234567"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("token").asText();
+    }
+
     private String register(String email, String role) throws Exception {
+        if ("SHOP_OWNER".equals(role)) return registerOwner(email);
         return call(post("/api/auth/register"), null, """
                 {"email":"%s","password":"password123","fullName":"Test","role":"%s"}""".formatted(email, role), 201)
                 .get("token").asText();

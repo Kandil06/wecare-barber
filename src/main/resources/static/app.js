@@ -690,6 +690,20 @@ function viewAccount() {
           <label>${t("email")}</label><input id="a-email" type="email" dir="ltr" autocomplete="email">`
         : `<label>${t("loginId")}</label><input id="a-id" dir="ltr" autocomplete="username" autocapitalize="none">`}
         <label>${t("password")}</label><input id="a-pass" type="password" dir="ltr" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "register" ? t("passwordPh") : ""}">
+        ${mode === "register" ? `          <div id="owner-fields" hidden>
+            <div class="muted" style="margin-top:12px">${t("ownerSignupIntro")}</div>
+            <h3 style="margin-top:14px">${t("ownerSignupLocation")}</h3>
+            <label>${t("locCity")}</label><input id="a-city" autocomplete="address-level1" placeholder="${t("locCityPh")}">
+            <label>${t("locArea")}</label><input id="a-area" autocomplete="address-level2" placeholder="${t("locAreaPh")}">
+            <label>${t("locAddress")}</label><input id="a-address" autocomplete="street-address" placeholder="${t("locAddressPh")}">
+            <button class="btn small ghost" id="a-locate" type="button" style="margin-top:8px">${t("locUseMine")}</button>
+            <div class="muted" id="a-loc-note" style="margin-top:6px"></div>
+            <h3 style="margin-top:14px">${t("ownerSignupId")}</h3>
+            <label>${t("idNumber")}</label><input id="a-idnum" dir="ltr" inputmode="numeric" autocomplete="off">
+            <label>${t("idFront")}</label><input id="a-front" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+            <label>${t("idBack")}</label><input id="a-back" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+            <div class="muted" style="margin-top:6px;color:var(--burgundy)">${t("idPrivacy")}</div>
+          </div>` : ""}
         <button class="btn block" id="a-go">${mode === "login" ? t("login") : t("createAccount")}</button>
         ${mode === "login" ? `<p style="text-align:center;margin-top:14px"><a href="#" id="a-forgot">${esc(t("forgotPassword"))}</a></p>` : ""}
       </div>
@@ -702,15 +716,41 @@ function viewAccount() {
     document.querySelectorAll(".tabs:not(#langs) button").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     bindLanguagePicker();
     let role = "CUSTOMER";
-    document.querySelectorAll("#roles .chip").forEach(b => b.onclick = () => {
-      role = b.dataset.r; document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x === b));
-    });
+    let pin = null; // map point from "use my current location" (barbers only)
+    const showRole = () => {
+      document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x.dataset.r === role));
+      const owner = document.getElementById("owner-fields");
+      if (owner) owner.hidden = role !== "SHOP_OWNER";
+      const go = document.getElementById("a-go");
+      if (go && mode === "register") go.textContent = role === "SHOP_OWNER" ? t("ownerContinue") : t("createAccount");
+    };
+    document.querySelectorAll("#roles .chip").forEach(b => b.onclick = () => { role = b.dataset.r; showRole(); });
     if (mode === "register" && draft) {
       const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
       set("a-name", draft.name); set("a-phone", draft.phone); set("a-user", draft.user); set("a-email", draft.email); set("a-pass", draft.pass);
+      set("a-city", draft.city); set("a-area", draft.area); set("a-address", draft.address); set("a-idnum", draft.idNumber);
       role = draft.role;
-      document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x.dataset.r === role));
+      pin = draft.pin || null;
+      // Files can't be put back into a file input; keep the chosen ones unless the user picks new ones.
+      const keepFile = (id, file) => {
+        const el = document.getElementById(id);
+        if (!el || !file) return;
+        try { const dt = new DataTransfer(); dt.items.add(file); el.files = dt.files; } catch { /* older browsers */ }
+      };
+      keepFile("a-front", draft.front); keepFile("a-back", draft.back);
     }
+    showRole();
+    const note = document.getElementById("a-loc-note");
+    if (note && pin) note.textContent = t("locSaved");
+    const locate = document.getElementById("a-locate");
+    if (locate) locate.onclick = () => {
+      if (!navigator.geolocation) { note.textContent = t("locFailed"); return; }
+      locate.disabled = true;
+      navigator.geolocation.getCurrentPosition(
+        p => { pin = { lat: p.coords.latitude, lng: p.coords.longitude }; note.textContent = t("locSaved"); locate.disabled = false; },
+        () => { note.textContent = t("locFailed"); locate.disabled = false; },
+        { timeout: 10000, maximumAge: 60000 });
+    };
     const forgot = document.getElementById("a-forgot");
     if (forgot) forgot.onclick = ev => {
       ev.preventDefault();
@@ -723,13 +763,38 @@ function viewAccount() {
       if (goBusy) return; // a double tap must not send the request twice (it would issue two codes)
       goBusy = true; goBtn.disabled = true;
       try {
-        const auth = mode === "login"
-          ? await api("/api/auth/login", { method: "POST", body: { identifier: val("a-id").trim(), password: val("a-pass"), deviceToken: store.get("deviceToken") || null } })
-          : await api("/api/auth/register", { method: "POST", body: { email: val("a-email"), password: val("a-pass"), fullName: val("a-name"),
-              phone: val("a-phone") || null, username: val("a-user").trim() || null, role } });
+        const owner = mode === "register" && role === "SHOP_OWNER";
+        const front = owner ? document.getElementById("a-front").files[0] : null;
+        const back = owner ? document.getElementById("a-back").files[0] : null;
+        if (owner) {
+          // Checked here too so the barber doesn't wait for the server to hear about a missing field.
+          if (!val("a-city").trim() || !val("a-address").trim()) { toast(t("locMissing"), true); return; }
+          if (!front) { toast(t("idFrontMissing"), true); return; }
+          if ([front, back].some(f => f && f.size > 5 * 1024 * 1024)) { toast(t("idTooBig"), true); return; }
+        }
+        let auth;
+        if (mode === "login") {
+          auth = await api("/api/auth/login", { method: "POST", body: { identifier: val("a-id").trim(), password: val("a-pass"), deviceToken: store.get("deviceToken") || null } });
+        } else if (owner) {
+          // Barber: account, location and ID go together; the account is only made after the email code.
+          const form = new FormData();
+          const fields = { email: val("a-email"), password: val("a-pass"), fullName: val("a-name"), phone: val("a-phone"),
+            username: val("a-user").trim(), city: val("a-city").trim(), area: val("a-area").trim(), address: val("a-address").trim(),
+            idNumber: val("a-idnum") };
+          if (pin) { fields.latitude = pin.lat; fields.longitude = pin.lng; }
+          Object.entries(fields).forEach(([k, v]) => { if (v !== "" && v != null) form.append(k, v); });
+          form.append("front", front);
+          if (back) form.append("back", back);
+          auth = await api("/api/auth/register/owner", { method: "POST", body: form });
+        } else {
+          auth = await api("/api/auth/register", { method: "POST", body: { email: val("a-email"), password: val("a-pass"), fullName: val("a-name"),
+            phone: val("a-phone") || null, username: val("a-user").trim() || null, role } });
+        }
         if (auth.twoFactorRequired) {
           // Sign-up: the server emailed a code to confirm the address. Keep what was typed in case the user goes back.
-          if (mode === "register") draft = { role, name: val("a-name"), phone: val("a-phone"), user: val("a-user"), email: val("a-email"), pass: val("a-pass") };
+          if (mode === "register") draft = { role, name: val("a-name"), phone: val("a-phone"), user: val("a-user"), email: val("a-email"), pass: val("a-pass"),
+            city: owner ? val("a-city") : "", area: owner ? val("a-area") : "", address: owner ? val("a-address") : "",
+            idNumber: owner ? val("a-idnum") : "", front, back, pin };
           drawCode(auth, mode === "register" ? "register" : "login");
           return;
         }
@@ -950,7 +1015,21 @@ async function viewOwner() {
   if (!state.user || state.user.role === "CUSTOMER") return needLogin(t("ownerWhy"));
   $view.innerHTML = `<div class="empty">${t("loading")}</div>`;
   let shops, verification;
-  try { [shops, verification] = await Promise.all([api("/api/owner/shops"), api("/api/owner/verification")]); }
+  try {
+    verification = await api("/api/owner/verification");
+    // Until a moderator or admin approves the ID, the account can only send its ID and wait.
+    if (verification.status !== "APPROVED" && state.user.role === "SHOP_OWNER") {
+      $view.innerHTML = `
+        <div class="card burgundy" style="margin-top:16px">
+          <h2 style="margin-top:0">${t("accountWaiting")}</h2>
+          <div>${t(verification.status === "PENDING" ? "accountWaitingText" : "accountRejectedText")}</div>
+        </div>
+        ${verification.status === "PENDING" ? "" : verificationCard(verification)}`;
+      bindVerificationForm();
+      return;
+    }
+    shops = await api("/api/owner/shops");
+  }
   catch (e) { $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   if (!shops.length) return shopForm(null);
   const verified = verification.status === "APPROVED";
@@ -1106,6 +1185,8 @@ async function viewAdmin() {
         <div class="row between"><h3>${esc(v.fullName)}</h3><span class="status">${t("vs_" + v.status)}</span></div>
         <div class="muted" dir="ltr" style="text-align:start">${esc(v.email)}${v.phone ? " · " + esc(v.phone) : ""}</div>
         <div style="margin-top:6px">${t("idNumber")}: <b dir="ltr">${esc(v.idNumber)}</b></div>
+        ${v.location ? `<div class="muted">${t("locationLabel")}: ${esc([v.location.address, v.location.area, v.location.city].filter(Boolean).join(", "))}${
+          v.location.latitude != null ? ` · <a href="https://www.google.com/maps?q=${+v.location.latitude},${+v.location.longitude}" target="_blank" rel="noopener">${t("openMap")}</a>` : ""}</div>` : ""}
         <div class="muted">${t("shopsLabel")}: ${v.shopNames.map(esc).join(", ") || "—"}</div>
         <div class="muted">${t("submitted")}: ${new Date(v.submittedAt).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
         ${v.rejectionReason ? `<div class="muted">${t("reason")}: ${esc(v.rejectionReason)}</div>` : ""}
@@ -1274,8 +1355,11 @@ async function loadOwnerBookings(shopId, day) {
 }
 
 function shopForm(shop) {
+  // A new shop starts from the location the barber gave at sign-up.
+  const loc = (state.user && state.user.location) || {};
   const s = shop || { shopType: "MEN", chairs: 1, slotIntervalMinutes: 15, homeServiceFee: 0, homeServiceRadiusKm: 10,
-    timeZone: REGION.timeZone || "", city: REGION.defaultCity, latitude: "", longitude: "" };
+    timeZone: REGION.timeZone || "", city: loc.city || REGION.defaultCity,
+    address: [loc.address, loc.area].filter(Boolean).join(", "), latitude: loc.latitude ?? "", longitude: loc.longitude ?? "" };
   $view.innerHTML = `
     <h2>${shop ? t("editShopTitle") : t("registerShop")}</h2>
     <div class="card">

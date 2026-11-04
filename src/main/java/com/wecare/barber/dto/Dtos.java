@@ -28,8 +28,52 @@ public final class Dtos {
             @Pattern(regexp = "^(?=.*[A-Za-z])[A-Za-z0-9._]{3,30}$",
                     message = "3-30 letters, digits, dots or underscores, with at least one letter") String username,
             String phone,
-            /** CUSTOMER (default) or SHOP_OWNER. */
-            Role role) {
+            /** CUSTOMER (default). Shop owners sign up with /api/auth/register/owner, which also takes their ID. */
+            Role role,
+            /** Shop owners: where they work. City and address are required for them; the rest is optional. */
+            @Size(max = 80) String city,
+            @Size(max = 80) String area,
+            @Size(max = 300) String address,
+            @DecimalMin("-90") @DecimalMax("90") Double latitude,
+            @DecimalMin("-180") @DecimalMax("180") Double longitude) {
+
+        public RegisterRequest(String email, String password, String fullName, String username, String phone, Role role) {
+            this(email, password, fullName, username, phone, role, null, null, null, null, null);
+        }
+    }
+
+    /**
+     * Barber / salon owner sign-up, sent as a multipart form: the account details, where they work, and their ID
+     * (number, front photo or PDF, optional back). The account is only created after the emailed code, and it can't
+     * use the owner dashboard until a moderator or admin approves the ID.
+     */
+    public record OwnerRegisterForm(
+            @NotBlank @Email String email,
+            @NotBlank @Size(min = 8, max = 100) String password,
+            @NotBlank String fullName,
+            @Pattern(regexp = "^(?=.*[A-Za-z])[A-Za-z0-9._]{3,30}$",
+                    message = "3-30 letters, digits, dots or underscores, with at least one letter") String username,
+            String phone,
+            @NotBlank @Size(max = 80) String city,
+            @Size(max = 80) String area,
+            @NotBlank @Size(max = 300) String address,
+            @DecimalMin("-90") @DecimalMax("90") Double latitude,
+            @DecimalMin("-180") @DecimalMax("180") Double longitude,
+            String idNumber,
+            org.springframework.web.multipart.MultipartFile front,
+            org.springframework.web.multipart.MultipartFile back) {
+
+        public RegisterRequest account() {
+            return new RegisterRequest(email, password, fullName, username, phone, Role.SHOP_OWNER,
+                    city, area, address, latitude, longitude);
+        }
+    }
+
+    /** A shop owner's location as given at sign-up. */
+    public record LocationResponse(String city, String area, String address, Double latitude, Double longitude) {
+        public static LocationResponse of(OwnerLocation l) {
+            return l == null ? null : new LocationResponse(l.getCity(), l.getArea(), l.getAddress(), l.getLatitude(), l.getLongitude());
+        }
     }
 
     /**
@@ -92,7 +136,7 @@ public final class Dtos {
     public record VerificationResponse(Long id, Long userId, String fullName, String email, String phone,
                                        String idNumber, VerificationStatus status, String rejectionReason,
                                        Instant submittedAt, Instant reviewedAt, List<String> shopNames,
-                                       List<IdDocument.Side> documents) {
+                                       List<IdDocument.Side> documents, LocationResponse location) {
     }
 
     /** What an owner sees about their own check. */
@@ -102,9 +146,13 @@ public final class Dtos {
     public record RejectRequest(@NotBlank @Size(max = 500) String reason) {
     }
 
-    public record UserResponse(Long id, String email, String username, String fullName, String phone, Role role) {
+    /** verificationStatus and location are only set for shop owners (the app sends an unapproved owner to the ID screen). */
+    public record UserResponse(Long id, String email, String username, String fullName, String phone, Role role,
+                               VerificationStatus verificationStatus, LocationResponse location) {
         public static UserResponse of(User u) {
-            return new UserResponse(u.getId(), u.getEmail(), u.getUsername(), u.getFullName(), u.getPhone(), u.getRole());
+            boolean owner = u.getRole() == Role.SHOP_OWNER;
+            return new UserResponse(u.getId(), u.getEmail(), u.getUsername(), u.getFullName(), u.getPhone(), u.getRole(),
+                    owner ? u.getVerificationStatus() : null, owner ? LocationResponse.of(u.getLocation()) : null);
         }
     }
 

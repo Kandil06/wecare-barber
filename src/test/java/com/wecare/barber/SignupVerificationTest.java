@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Email check at sign-up: no account until the emailed code is typed in. Turned on here, off for the other tests. */
@@ -95,6 +97,26 @@ class SignupVerificationTest {
         call(post("/api/auth/login"), null, """
                 {"identifier":"signup-a@test.com","password":"password123"}""", 401);
         assertThat(users.existsByEmailIgnoreCase("signup-a@test.com")).isFalse();
+    }
+
+    @Test
+    void barberSignup_keepsLocationAndIdUntilTheCode_thenTheyGoToTheModerators() throws Exception {
+        String res = mvc.perform(multipart("/api/auth/register/owner")
+                        .file(new MockMultipartFile("front", "front.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, 1}))
+                        .param("email", "signup-owner@test.com").param("password", "password123").param("fullName", "Barber")
+                        .param("city", "Alexandria").param("address", "5 Corniche Rd").param("idNumber", "29001011234567"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        JsonNode pending = json.readTree(res);
+        assertThat(pending.get("twoFactorRequired").asBoolean()).isTrue();
+        assertThat(users.existsByEmailIgnoreCase("signup-owner@test.com")).isFalse();
+
+        JsonNode done = verify(pending.get("challengeId").asText(), lastCode(), false, 200);
+        assertThat(done.get("user").get("role").asText()).isEqualTo("SHOP_OWNER");
+        assertThat(done.get("user").get("verificationStatus").asText()).isEqualTo("PENDING");
+        assertThat(done.get("user").get("location").get("city").asText()).isEqualTo("Alexandria");
+        String token = done.get("token").asText();
+        call(get("/api/owner/shops"), token, null, 403);
+        assertThat(call(get("/api/owner/verification"), token, null, 200).get("status").asText()).isEqualTo("PENDING");
     }
 
     @Test

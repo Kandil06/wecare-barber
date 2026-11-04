@@ -35,6 +35,23 @@ public class PendingRegistration {
     @Column(nullable = false)
     private Role role;
 
+    /** Shop owners: where they work and the ID they sent with the form. The ID files wait here until the email code. */
+    @Embedded
+    private OwnerLocation location;
+
+    @Column(length = 30)
+    private String idNumber;
+
+    private String idFrontType;
+
+    @Column(length = IdDocument.MAX_BYTES)
+    private byte[] idFront;
+
+    private String idBackType;
+
+    @Column(length = IdDocument.MAX_BYTES)
+    private byte[] idBack;
+
     @Column(nullable = false, length = 64)
     private String codeHash;
 
@@ -67,6 +84,25 @@ public class PendingRegistration {
         this.username = username;
         this.role = role;
     }
+
+    /** A shop owner's location and ID; null for customers. A corrected form replaces the old ones. */
+    public void setOwnerDetails(OwnerLocation location, OwnerId id) {
+        this.location = location;
+        this.idNumber = id == null ? null : id.number();
+        this.idFrontType = id == null ? null : id.front().contentType();
+        this.idFront = id == null ? null : id.front().data();
+        this.idBackType = id == null || id.back() == null ? null : id.back().contentType();
+        this.idBack = id == null || id.back() == null ? null : id.back().data();
+    }
+
+    /** The ID sent with the sign-up form, or null (customers). */
+    public OwnerId getOwnerId() {
+        if (idNumber == null || idFront == null) return null;
+        return new OwnerId(idNumber, new OwnerId.File(idFrontType, idFront),
+                idBack == null ? null : new OwnerId.File(idBackType, idBack));
+    }
+
+    public OwnerLocation getLocation() { return location; }
 
     /** A new code was emailed. Wrong guesses are NOT reset, so asking for new codes can't give more tries. */
     public void newCode(String codeHash, Instant now, Instant expiresAt) {

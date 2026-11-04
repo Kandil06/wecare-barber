@@ -46,6 +46,10 @@ public class User {
     @Column(length = 500)
     private String banReason;
 
+    /** Where the barber works, typed at sign-up (shop owners only; customers leave it empty). */
+    @Embedded
+    private OwnerLocation location;
+
     /** Goes up when every existing token must stop working (password change, ban, deletion). Null on old rows = 0. */
     private Integer tokenVersion;
 
@@ -91,6 +95,8 @@ public class User {
     public boolean isBanned() { return bannedAt != null; }
     public void ban(Instant at, String reason) { this.bannedAt = at; this.banReason = reason; }
     public void unban() { this.bannedAt = null; this.banReason = null; }
+    public OwnerLocation getLocation() { return location; }
+    public void setLocation(OwnerLocation location) { this.location = location; }
     public int getTokenVersion() { return tokenVersion == null ? 0 : tokenVersion; }
     public void bumpTokenVersion() { this.tokenVersion = getTokenVersion() + 1; }
 }

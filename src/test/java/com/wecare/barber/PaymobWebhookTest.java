@@ -228,10 +228,12 @@ class PaymobWebhookTest {
     }
 
     private String verifiedOwner(String email) throws Exception {
-        String owner = register(email, "SHOP_OWNER");
-        mvc.perform(multipart("/api/owner/verification").file(idPhoto("front")).file(idPhoto("back"))
-                        .param("idNumber", "2900 1011 234567").header("Authorization", "Bearer " + owner))
-                .andExpect(status().isCreated());
+        // Barber sign-up sends location and ID together; the account then waits for approval.
+        String res = mvc.perform(multipart("/api/auth/register/owner").file(idPhoto("front")).file(idPhoto("back"))
+                        .param("email", email).param("password", "password123").param("fullName", "Test")
+                        .param("city", "Cairo").param("address", "12 Brazil St").param("idNumber", "2900 1011 234567"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String owner = json.readTree(res).get("token").asText();
         String admin = call(post("/api/auth/login"), null, """
                 {"identifier":"admin@wecare.app","password":"password123"}""", 200).get("token").asText();
         for (JsonNode v : call(get("/api/admin/verifications"), admin, null, 200)) {

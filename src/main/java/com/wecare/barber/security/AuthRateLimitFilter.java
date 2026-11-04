@@ -30,7 +30,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             "/api/auth/login", "/api/auth/login/verify", "/api/auth/register/verify", "/api/auth/password/reset");
     /** Endpoints that send an email. */
     private static final Set<String> EMAIL_PATHS = Set.of(
-            "/api/auth/register", "/api/auth/register/resend", "/api/auth/login/resend",
+            "/api/auth/register", "/api/auth/register/owner", "/api/auth/register/resend", "/api/auth/login/resend",
             "/api/auth/password/forgot", "/api/auth/password/forgot/resend");
 
     private static final String BODY =

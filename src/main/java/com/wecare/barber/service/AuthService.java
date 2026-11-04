@@ -1,10 +1,13 @@
 package com.wecare.barber.service;
 
+import com.wecare.barber.domain.OwnerId;
+import com.wecare.barber.domain.OwnerLocation;
 import com.wecare.barber.domain.Role;
 import com.wecare.barber.domain.User;
 import com.wecare.barber.dto.Dtos.AuthResponse;
 import com.wecare.barber.dto.Dtos.ChangePasswordRequest;
 import com.wecare.barber.dto.Dtos.LoginRequest;
+import com.wecare.barber.dto.Dtos.OwnerRegisterForm;
 import com.wecare.barber.dto.Dtos.RegisterRequest;
 import com.wecare.barber.dto.Dtos.ResendCodeRequest;
 import com.wecare.barber.dto.Dtos.UserResponse;
@@ -30,6 +33,7 @@ public class AuthService {
 
     private final TwoFactorService twoFactor;
     private final SignupVerificationService signup;
+    private final VerificationService idCheck;
     private final String phonePrefix;
 
     /** Wrong passwords per account before login is refused for a while (even with the right password). */
@@ -40,7 +44,7 @@ public class AuthService {
     private final String dummyHash;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, TwoFactorService twoFactor,
-                       SignupVerificationService signup,
+                       SignupVerificationService signup, VerificationService idCheck,
                        @Value("${app.region.phone-prefix:+20}") String phonePrefix,
                        RateLimiter rateLimiter) {
         this.users = users;
@@ -48,17 +52,43 @@ public class AuthService {
         this.jwt = jwt;
         this.twoFactor = twoFactor;
         this.signup = signup;
+        this.idCheck = idCheck;
         this.phonePrefix = phonePrefix;
         this.rateLimiter = rateLimiter;
         this.dummyHash = encoder.encode("not-a-real-password-" + System.nanoTime());
     }
 
+    /** Customer sign-up. Barbers / salon owners use {@link #registerOwner}, which also takes their location and ID. */
     @Transactional
     public AuthResponse register(RegisterRequest req) {
         Role role = req.role() == null ? Role.CUSTOMER : req.role();
         if (role == Role.ADMIN || role == Role.MODERATOR) {
             throw ApiException.badRequest("Cannot self-register as " + role);
         }
+        if (role == Role.SHOP_OWNER) {
+            throw ApiException.badRequest("Barbers sign up with their location and ID. Please update the app.");
+        }
+        return create(req, role, null, null);
+    }
+
+    /**
+     * Barber / salon owner sign-up: account details, where they work and their ID, all checked before the email
+     * code is sent. The account (with its ID waiting for review) is only created once the code is typed in, and it
+     * can't use the owner dashboard until a moderator or admin approves the ID.
+     */
+    @Transactional
+    public AuthResponse registerOwner(OwnerRegisterForm form) {
+        RegisterRequest req = form.account();
+        OwnerLocation location = new OwnerLocation(req.city().trim(), blankToNull(req.area()), req.address().trim(),
+                req.latitude(), req.longitude());
+        if ((req.latitude() == null) != (req.longitude() == null)) {
+            throw ApiException.badRequest("Send both latitude and longitude, or neither");
+        }
+        OwnerId id = VerificationService.readId(form.idNumber(), form.front(), form.back());
+        return create(req, Role.SHOP_OWNER, location, id);
+    }
+
+    private AuthResponse create(RegisterRequest req, Role role, OwnerLocation location, OwnerId id) {
         String email = req.email().trim().toLowerCase();
         boolean chosenUsername = req.username() != null && !req.username().isBlank();
         String normalizedUsername = chosenUsername ? req.username().trim() : freeUsername(email);
@@ -75,11 +105,20 @@ public class AuthService {
         String passwordHash = encoder.encode(req.password());
         if (signup.required(email)) {
             // The account is only created once the emailed code is typed in (see registerVerify).
-            return signup.begin(email, passwordHash, req.fullName().trim(), normalizedPhone, normalizedUsername, role);
+            return signup.begin(email, passwordHash, req.fullName().trim(), normalizedPhone, normalizedUsername, role,
+                    location, id);
         }
         User user = users.save(new User(email, passwordHash, req.fullName().trim(), normalizedPhone,
                 normalizedUsername, role));
+        user.setLocation(location);
+        if (id != null) {
+            idCheck.start(user, id);
+        }
         return new AuthResponse(jwt.issue(user), UserResponse.of(user));
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     /** Second step of sign-up: the emailed code creates the account. Optionally remembers this device. */

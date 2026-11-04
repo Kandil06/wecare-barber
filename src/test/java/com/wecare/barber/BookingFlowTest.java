@@ -329,59 +329,81 @@ class BookingFlowTest {
     }
 
     @Test
-    void ownerShopIsHiddenUntilAdminApprovesTheirId() throws Exception {
+    void barberSignsUpWithLocationAndId_dashboardOpensOnlyAfterApproval() throws Exception {
+        // Old JSON sign-up can't create a barber without location and ID
+        call(post("/api/auth/register"), null, """
+                {"email":"owner6b@test.com","password":"password123","fullName":"Test","role":"SHOP_OWNER"}""", 400);
+        // Location and a valid ID are required before any account exists
+        mvc.perform(multipart("/api/auth/register/owner").file(idPhoto("front"))
+                .param("email", "owner6@test.com").param("password", "password123").param("fullName", "Test")
+                .param("address", "12 Brazil St").param("idNumber", "29001011234567")).andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/auth/register/owner").file(new MockMultipartFile("front", "id.txt", "text/plain", "x".getBytes()))
+                .param("email", "owner6@test.com").param("password", "password123").param("fullName", "Test")
+                .param("city", "Cairo").param("address", "12 Brazil St").param("idNumber", "29001011234567"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/auth/register/owner")
+                .param("email", "owner6@test.com").param("password", "password123").param("fullName", "Test")
+                .param("city", "Cairo").param("address", "12 Brazil St").param("idNumber", "29001011234567"))
+                .andExpect(status().isBadRequest());
+        call(post("/api/auth/login"), null, """
+                {"identifier":"owner6@test.com","password":"password123"}""", 401);
+
         String owner = register("owner6@test.com", "SHOP_OWNER");
         String customer = register("cust11@test.com", "CUSTOMER");
         String admin = adminToken();
-        long shopId = call(post("/api/owner/shops"), owner, shopBody(), 201).get("id").asLong();
-        addService(owner, shopId, "HAIRCUT", 150);
-        assertThat(call(get("/api/owner/verification"), owner, null, 200).get("status").asText()).isEqualTo("NOT_SUBMITTED");
+        JsonNode me = call(get("/api/auth/me"), owner, null, 200);
+        assertThat(me.get("verificationStatus").asText()).isEqualTo("PENDING");
+        assertThat(me.get("location").get("city").asText()).isEqualTo("Cairo");
 
-        // Not visible or bookable yet
-        call(get("/api/shops/" + shopId), null, null, 404);
-        assertThat(call(get("/api/shops/search?lat=30.0444&lng=31.2357"), null, null, 200))
-                .noneSatisfy(r -> assertThat(r.get("id").asLong()).isEqualTo(shopId));
-
-        // Bad uploads are refused; customers and owners can't use the admin queue
-        mvc.perform(multipart("/api/owner/verification").file(new MockMultipartFile("front", "id.txt", "text/plain", "x".getBytes()))
-                .param("idNumber", "29001011234567").header("Authorization", "Bearer " + owner)).andExpect(status().isBadRequest());
-        mvc.perform(multipart("/api/owner/verification").file(idPhoto("front"))
-                .param("idNumber", "12").header("Authorization", "Bearer " + owner)).andExpect(status().isBadRequest());
-        call(get("/api/admin/verifications"), owner, null, 403);
-        call(get("/api/admin/verifications"), customer, null, 403);
-
-        submitId(owner);
+        // Waiting for a moderator: the ID was sent with the form, but the owner dashboard stays shut
         assertThat(call(get("/api/owner/verification"), owner, null, 200).get("status").asText()).isEqualTo("PENDING");
+        call(post("/api/owner/shops"), owner, shopBody(), 403);
+        call(get("/api/owner/shops"), owner, null, 403);
         mvc.perform(multipart("/api/owner/verification").file(idPhoto("front"))
                 .param("idNumber", "29001011234567").header("Authorization", "Bearer " + owner)).andExpect(status().isConflict());
+        call(get("/api/admin/verifications"), owner, null, 403);
+        call(get("/api/admin/verifications"), customer, null, 403);
 
         JsonNode queue = call(get("/api/admin/verifications"), admin, null, 200);
         JsonNode mine = null;
         for (JsonNode v : queue) if (v.get("email").asText().equals("owner6@test.com")) mine = v;
         assertThat(mine).isNotNull();
         long vid = mine.get("id").asLong();
-        assertThat(mine.get("shopNames").get(0).asText()).isEqualTo("We Care - Barber Workshop");
         assertThat(mine.get("documents")).hasSize(2);
+        assertThat(mine.get("location").get("address").asText()).isEqualTo("12 Brazil St");
+        assertThat(mine.get("location").get("area").asText()).isEqualTo("Zamalek");
         mvc.perform(get("/api/admin/verifications/" + vid + "/documents/FRONT").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk());
         assertThat(call(get("/api/notifications"), admin, null, 200))
                 .anySatisfy(n -> assertThat(n.get("type").asText()).isEqualTo("VERIFICATION_SUBMITTED"));
 
-        // Rejected: still hidden, owner sees why and can send again
+        // Rejected: still shut, owner sees why and can send again
         call(post("/api/admin/verifications/" + vid + "/reject"), admin, """
                 {"reason":"Photo is blurry"}""", 200);
         JsonNode rejected = call(get("/api/owner/verification"), owner, null, 200);
         assertThat(rejected.get("status").asText()).isEqualTo("REJECTED");
         assertThat(rejected.get("rejectionReason").asText()).isEqualTo("Photo is blurry");
-        call(get("/api/shops/" + shopId), null, null, 404);
+        call(post("/api/owner/shops"), owner, shopBody(), 403);
         call(post("/api/admin/verifications/" + vid + "/approve"), admin, null, 400);
+        mvc.perform(multipart("/api/owner/verification").file(new MockMultipartFile("front", "id.txt", "text/plain", "x".getBytes()))
+                .param("idNumber", "29001011234567").header("Authorization", "Bearer " + owner)).andExpect(status().isBadRequest());
+        mvc.perform(multipart("/api/owner/verification").file(idPhoto("front"))
+                .param("idNumber", "12").header("Authorization", "Bearer " + owner)).andExpect(status().isBadRequest());
 
         submitId(owner);
-        long second = call(get("/api/admin/verifications"), admin, null, 200).get(0).get("id").asLong();
+        long second = -1;
+        for (JsonNode v : call(get("/api/admin/verifications"), admin, null, 200)) {
+            if (v.get("email").asText().equals("owner6@test.com")) second = v.get("id").asLong();
+        }
         call(post("/api/admin/verifications/" + second + "/approve"), admin, null, 200);
-        assertThat(call(get("/api/notifications"), owner, null, 200).get(0).get("type").asText())
-                .isEqualTo("VERIFICATION_APPROVED");
+        assertThat(call(get("/api/notifications"), owner, null, 200))
+                .anySatisfy(n -> assertThat(n.get("type").asText()).isEqualTo("VERIFICATION_APPROVED"));
+
+        // Approved: the same token now opens the dashboard at once, and the shop is listed
+        long shopId = call(post("/api/owner/shops"), owner, shopBody(), 201).get("id").asLong();
+        addService(owner, shopId, "HAIRCUT", 150);
         call(get("/api/shops/" + shopId), null, null, 200);
+        assertThat(call(get("/api/auth/me"), owner, null, 200).get("verificationStatus").asText()).isEqualTo("APPROVED");
     }
 
     @Test
@@ -398,7 +420,6 @@ class BookingFlowTest {
     /** A shop owner whose ID an admin has approved, so their shops show in search. */
     private String verifiedOwner(String email) throws Exception {
         String owner = register(email, "SHOP_OWNER");
-        submitId(owner);
         String admin = adminToken();
         for (JsonNode v : call(get("/api/admin/verifications"), admin, null, 200)) {
             if (v.get("email").asText().equals(email)) {
@@ -424,7 +445,19 @@ class BookingFlowTest {
                 {"identifier":"admin@wecare.app","password":"password123"}""", 200).get("token").asText();
     }
 
+    /** Barber sign-up: account, location and ID in one multipart form. The ID then waits for a moderator. */
+    private String registerOwner(String email) throws Exception {
+        String res = mvc.perform(multipart("/api/auth/register/owner").file(idPhoto("front")).file(idPhoto("back"))
+                        .param("email", email).param("password", "password123").param("fullName", "Test")
+                        .param("city", "Cairo").param("area", "Zamalek").param("address", "12 Brazil St")
+                        .param("latitude", "30.0626").param("longitude", "31.2197")
+                        .param("idNumber", "2900 1011 234567"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("token").asText();
+    }
+
     private String register(String email, String role) throws Exception {
+        if ("SHOP_OWNER".equals(role)) return registerOwner(email);
         return call(post("/api/auth/register"), null, """
                 {"email":"%s","password":"password123","fullName":"Test","role":"%s"}""".formatted(email, role), 201)
                 .get("token").asText();

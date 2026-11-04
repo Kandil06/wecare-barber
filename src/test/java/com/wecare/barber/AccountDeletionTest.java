@@ -134,9 +134,6 @@ class AccountDeletionTest {
     }
 
     private void approve(String owner, String email) throws Exception {
-        mvc.perform(multipart("/api/owner/verification").file(idPhoto("front")).file(idPhoto("back"))
-                        .param("idNumber", "2900 1011 234567").header("Authorization", "Bearer " + owner))
-                .andExpect(status().isCreated());
         String admin = adminToken();
         for (JsonNode v : call(get("/api/admin/verifications"), admin, null, 200)) {
             if (v.get("email").asText().equals(email)) {
@@ -173,7 +170,19 @@ class AccountDeletionTest {
                 {"identifier":"admin@wecare.app","password":"password123"}""", 200).get("token").asText();
     }
 
+    /** Barber sign-up: account, location and ID in one multipart form. The ID then waits for a moderator. */
+    private String registerOwner(String email) throws Exception {
+        String res = mvc.perform(multipart("/api/auth/register/owner").file(idPhoto("front")).file(idPhoto("back"))
+                        .param("email", email).param("password", "password123").param("fullName", "Test")
+                        .param("city", "Cairo").param("area", "Zamalek").param("address", "12 Brazil St")
+                        .param("latitude", "30.0626").param("longitude", "31.2197")
+                        .param("idNumber", "2900 1011 234567"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("token").asText();
+    }
+
     private String register(String email, String role) throws Exception {
+        if ("SHOP_OWNER".equals(role)) return registerOwner(email);
         return call(post("/api/auth/register"), null, """
                 {"email":"%s","password":"password123","fullName":"Test","role":"%s"}""".formatted(email, role), 201)
                 .get("token").asText();

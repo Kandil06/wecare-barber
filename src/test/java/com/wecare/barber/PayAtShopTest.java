@@ -37,9 +37,6 @@ class PayAtShopTest {
         assertThat(call(get("/api/config/app"), null, null, 200).get("paymentsEnabled").asBoolean()).isFalse();
 
         String owner = register("pas-owner@test.com", "SHOP_OWNER");
-        mvc.perform(multipart("/api/owner/verification").file(idPhoto("front")).file(idPhoto("back"))
-                        .param("idNumber", "2900 1011 234567").header("Authorization", "Bearer " + owner))
-                .andExpect(status().isCreated());
         String admin = call(post("/api/auth/login"), null, """
                 {"identifier":"admin@wecare.app","password":"password123"}""", 200).get("token").asText();
         for (JsonNode v : call(get("/api/admin/verifications"), admin, null, 200)) {
@@ -75,7 +72,19 @@ class PayAtShopTest {
         return new MockMultipartFile(part, part + ".jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, 1, 2, 3});
     }
 
+    /** Barber sign-up: account, location and ID in one multipart form. The ID then waits for a moderator. */
+    private String registerOwner(String email) throws Exception {
+        String res = mvc.perform(multipart("/api/auth/register/owner").file(idPhoto("front")).file(idPhoto("back"))
+                        .param("email", email).param("password", "password123").param("fullName", "Test")
+                        .param("city", "Cairo").param("area", "Zamalek").param("address", "12 Brazil St")
+                        .param("latitude", "30.0626").param("longitude", "31.2197")
+                        .param("idNumber", "2900 1011 234567"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("token").asText();
+    }
+
     private String register(String email, String role) throws Exception {
+        if ("SHOP_OWNER".equals(role)) return registerOwner(email);
         return call(post("/api/auth/register"), null, """
                 {"email":"%s","password":"password123","fullName":"Test","role":"%s"}""".formatted(email, role), 201)
                 .get("token").asText();

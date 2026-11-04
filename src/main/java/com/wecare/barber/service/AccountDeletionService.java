@@ -111,6 +111,7 @@ public class AccountDeletionService {
         user.setUsername(tag);
         user.setFullName("Deleted user");
         user.setPhone(null);
+        user.setLocation(null); // where the barber works is personal data too
         user.setPasswordHash(encoder.encode(UUID.randomUUID().toString())); // nobody knows it, so no login
         user.setVerificationStatus(null);
         user.setDeletedAt(Instant.now(clock));

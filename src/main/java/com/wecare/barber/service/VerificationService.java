@@ -1,6 +1,7 @@
 package com.wecare.barber.service;
 
 import com.wecare.barber.domain.*;
+import com.wecare.barber.dto.Dtos.LocationResponse;
 import com.wecare.barber.dto.Dtos.MyVerificationResponse;
 import com.wecare.barber.dto.Dtos.VerificationResponse;
 import com.wecare.barber.repo.IdDocumentRepository;
@@ -20,8 +21,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Shop owners send a photo of their ID; an admin approves or rejects it. Until it's approved
- * the owner's shops are hidden from customers (see {@link Shop#isListed()}).
+ * Shop owners send a photo of their ID (now as part of sign-up); a moderator or admin approves or rejects it.
+ * Until it's approved the owner can't use the owner dashboard (see JwtAuthFilter) and their shops are hidden
+ * from customers (see {@link Shop#isListed()}).
  */
 @Service
 @Transactional
@@ -57,6 +59,15 @@ public class VerificationService {
             case APPROVED -> throw ApiException.conflict("Your ID is already verified");
             default -> { }
         }
+        start(owner, readId(idNumber, front, back));
+        return mine(caller);
+    }
+
+    /**
+     * Checks the ID number and files a barber sends (at sign-up or later) and turns them into an {@link OwnerId}.
+     * Nothing is saved: at sign-up the ID waits with the form until the email code is typed in.
+     */
+    public static OwnerId readId(String idNumber, MultipartFile front, MultipartFile back) {
         String number = idNumber == null ? "" : idNumber.replaceAll("\\s", "");
         if (!number.matches("[A-Za-z0-9]{5,30}")) {
             throw ApiException.badRequest("Enter your national ID or passport number (5-30 letters or digits)");
@@ -64,17 +75,20 @@ public class VerificationService {
         if (front == null || front.isEmpty()) {
             throw ApiException.badRequest("Add a photo of the front of your ID");
         }
+        return new OwnerId(number, file(front), back == null || back.isEmpty() ? null : file(back));
+    }
 
-        IdVerification v = verifications.save(new IdVerification(owner, number));
-        documents.save(document(v, IdDocument.Side.FRONT, front));
-        if (back != null && !back.isEmpty()) {
-            documents.save(document(v, IdDocument.Side.BACK, back));
+    /** Saves the ID for review and tells every admin and moderator. The owner's status becomes PENDING. */
+    public void start(User owner, OwnerId id) {
+        IdVerification v = verifications.save(new IdVerification(owner, id.number()));
+        documents.save(new IdDocument(v, IdDocument.Side.FRONT, id.front().contentType(), id.front().data()));
+        if (id.back() != null) {
+            documents.save(new IdDocument(v, IdDocument.Side.BACK, id.back().contentType(), id.back().data()));
         }
         owner.setVerificationStatus(VerificationStatus.PENDING);
         for (User admin : users.findByRoleIn(List.of(Role.ADMIN, Role.MODERATOR))) {
             notifications.notify(admin, NotificationType.VERIFICATION_SUBMITTED, owner.getFullName());
         }
-        return mine(caller);
     }
 
     @Transactional(readOnly = true)
@@ -131,10 +145,10 @@ public class VerificationService {
         return new VerificationResponse(v.getId(), u.getId(), u.getFullName(), u.getEmail(), u.getPhone(),
                 v.getIdNumber(), v.getStatus(), v.getRejectionReason(), v.getSubmittedAt(), v.getReviewedAt(),
                 shops.findByOwnerId(u.getId()).stream().map(Shop::getName).toList(),
-                verifications.documentSides(v.getId()));
+                verifications.documentSides(v.getId()), LocationResponse.of(u.getLocation()));
     }
 
-    private static IdDocument document(IdVerification v, IdDocument.Side side, MultipartFile file) {
+    private static OwnerId.File file(MultipartFile file) {
         String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
         if (!ALLOWED_TYPES.contains(type)) {
             throw ApiException.badRequest("ID must be a JPG, PNG, WEBP photo or a PDF");
@@ -143,7 +157,7 @@ public class VerificationService {
             throw ApiException.badRequest("Each ID file must be 5 MB or smaller");
         }
         try {
-            return new IdDocument(v, side, type, file.getBytes());
+            return new OwnerId.File(type, file.getBytes());
         } catch (IOException e) {
             throw ApiException.badRequest("Could not read the uploaded file");
         }

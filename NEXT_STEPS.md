@@ -2,6 +2,16 @@
 
 Last updated: 2026-11-05
 
+## Git backup (2026-11-05)
+- GitHub: private repo `Kandil06/wecare-barber`. `main` is the last tested version (commit `0af370a`).
+- Today's uncommitted work (moderator role, security fixes, account deletion fix, Paymob, barber sign-up in
+  progress) is backed up on branch `backup/2026-11-05` (commit `82ed81a`). At the time 91 of 92 tests passed.
+  Your local `main` and working files were not changed.
+- Later the same day the Paymob work (with 2FA, rate limits, moderator role) was committed and pushed on branch
+  `claude/project-thread-9e6hnr` (commit `a98ec27`, 93 tests pass). That branch supersedes the backup branch.
+- Pending: once the barber sign-up change is done and `./mvnw test` is green, commit it on that branch, push,
+  then merge it into `main` (on GitHub, or `git checkout main && git merge claude/project-thread-9e6hnr && git push`).
+
 ## Paymob payments (2026-11-05) — built and tested, NOT deployed yet
 - Done: `PaymobGateway` (Intention API + Unified Checkout), webhook `POST /api/payments/paymob/webhook`
   (HMAC-SHA512, constant-time, 401 on a bad/missing hmac, marks the deposit paid once, refunds payments that

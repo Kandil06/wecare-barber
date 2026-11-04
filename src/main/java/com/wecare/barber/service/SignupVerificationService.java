@@ -1,5 +1,7 @@
 package com.wecare.barber.service;
 
+import com.wecare.barber.domain.OwnerId;
+import com.wecare.barber.domain.OwnerLocation;
 import com.wecare.barber.domain.PendingRegistration;
 import com.wecare.barber.domain.Role;
 import com.wecare.barber.domain.User;
@@ -37,6 +39,7 @@ public class SignupVerificationService {
     private final UserRepository users;
     private final LoginCodeMailer mailer;
     private final TwoFactorService twoFactor;
+    private final VerificationService idCheck;
     private final Clock clock;
 
     private final boolean verifySignup;
@@ -47,7 +50,7 @@ public class SignupVerificationService {
     private final int maxSends;
 
     public SignupVerificationService(PendingRegistrationRepository pending, UserRepository users, LoginCodeMailer mailer,
-                                     TwoFactorService twoFactor, Clock clock,
+                                     TwoFactorService twoFactor, VerificationService idCheck, Clock clock,
                                      @Value("${app.two-factor.verify-signup:true}") boolean verifySignup,
                                      @Value("${app.two-factor.code-ttl:PT10M}") Duration codeTtl,
                                      @Value("${app.two-factor.max-attempts:5}") int maxAttempts,
@@ -58,6 +61,7 @@ public class SignupVerificationService {
         this.users = users;
         this.mailer = mailer;
         this.twoFactor = twoFactor;
+        this.idCheck = idCheck;
         this.clock = clock;
         this.verifySignup = verifySignup;
         this.codeTtl = codeTtl;
@@ -79,12 +83,20 @@ public class SignupVerificationService {
      */
     @Transactional
     public AuthResponse begin(String email, String passwordHash, String fullName, String phone, String username, Role role) {
+        return begin(email, passwordHash, fullName, phone, username, role, null, null);
+    }
+
+    /** Same, for a shop owner: their location and ID wait with the form and are saved with the account. */
+    @Transactional
+    public AuthResponse begin(String email, String passwordHash, String fullName, String phone, String username, Role role,
+                              OwnerLocation location, OwnerId id) {
         Instant now = Instant.now(clock);
         pending.deleteExpired(now);
         PendingRegistration p = pending.findByEmailForUpdate(email).orElse(null);
         if (p == null) {
             p = new PendingRegistration(UUID.randomUUID().toString(), email);
             p.setDetails(passwordHash, fullName, phone, username, role);
+            p.setOwnerDetails(location, id);
             sendNewCode(p, now);
             return codeSent(p);
         }
@@ -95,6 +107,7 @@ public class SignupVerificationService {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many codes sent. Please try again later.");
         }
         p.setDetails(passwordHash, fullName, phone, username, role);
+        p.setOwnerDetails(location, id);
         if (now.isBefore(p.getLastSentAt().plus(resendAfter))) {
             pending.save(p); // the code was just emailed: keep it, don't send another
             return codeSent(p);
@@ -133,6 +146,11 @@ public class SignupVerificationService {
         }
         User user = users.save(new User(p.getEmail(), p.getPasswordHash(), p.getFullName(), p.getPhone(),
                 p.getUsername(), p.getRole()));
+        user.setLocation(p.getLocation());
+        OwnerId id = p.getOwnerId();
+        if (id != null) {
+            idCheck.start(user, id); // straight into the moderators' queue
+        }
         pending.delete(p);
         return user;
     }

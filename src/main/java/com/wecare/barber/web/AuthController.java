@@ -10,6 +10,7 @@ import com.wecare.barber.service.PasswordResetService;
 import com.wecare.barber.service.TwoFactorService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,11 +33,21 @@ public class AuthController {
         this.jwt = jwt;
     }
 
-    /** Register a customer, or a barber / salon owner with role = SHOP_OWNER. */
+    /** Register a customer. Barbers / salon owners use /register/owner. */
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse register(@Valid @RequestBody RegisterRequest req) {
         return auth.register(req);
+    }
+
+    /**
+     * Register a barber / salon owner. Multipart form: the account fields, city, area, address, latitude, longitude,
+     * idNumber, front (photo or PDF, required) and back (optional), 5 MB each. Answers like /register.
+     */
+    @PostMapping(value = "/register/owner", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public AuthResponse registerOwner(@Valid @ModelAttribute OwnerRegisterForm form) {
+        return auth.registerOwner(form);
     }
 
     /** Step 2 of sign-up when the answer to /register said twoFactorRequired: the emailed code creates the account. */
