@@ -2,6 +2,30 @@
 
 Last updated: 2026-11-05
 
+## Launch gaps (2026-11-05) — built and tested, NOT deployed
+Branch `claude/launch-gaps` (on top of `claude/project-thread-62itfx`). `./mvnw test`: 124 tests, 0 failures.
+- Deposit: 20% of the booking, at least 20 EGP and at most 75 EGP; bookings under 60 EGP have no deposit
+  (`app.booking.deposit-min/-max/-from-total` in application.yml). Only matters once Paymob is switched on.
+- Terms and Conditions page `/terms.html` (EN/AR), linked at sign-up and on the Account screen. Have a lawyer read it.
+- Reschedule: customers can change the time up to 2 times while still inside the free-cancellation window.
+- Favourite shops: heart on shop cards and shop page, `#/favorites` page.
+- Admin (not moderator) tabs Reports and Contracts: platform numbers, all bookings, payments + CSV for Excel,
+  yearly barber contracts (add, edit, mark paid, expiring soon).
+- Push notifications + 2-hour booking reminder. OFF until Firebase is set up. To switch on:
+  1. console.firebase.google.com: create a project, add Android app `com.wecare.barber` (and iOS later).
+  2. Put `google-services.json` in `mobile/android/app/`. Then `cd mobile && npm install && npm run sync`.
+  3. Firebase > Project settings > Service accounts > Generate new private key. On the server:
+     `base64 -w0 key.json` and put the result in `/opt/wecare/deploy/.env` as `FIREBASE_SERVICE_ACCOUNT_JSON=...`.
+     Never commit the key or paste it in chat.
+  4. iOS later needs an APNs key uploaded to Firebase and the FirebaseMessaging pod (see the push code comments).
+- New tables are created automatically on deploy (favorites, device_tokens, barber_contracts; new nullable booking
+  columns). Take a backup first as usual:
+  ```
+  ssh root@2.31.136.164 "cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T db pg_dump -U wecare -d wecare -Fc > backups/wecare-before-launch-gaps.dump"
+  deploy\publish.bat
+  ```
+- Not tested on a real phone yet: push, the reschedule picker, CSV download inside the app.
+
 ## Phone layout + return policy (2026-11-05) — DEPLOYED
 - Branch `claude/project-thread-62itfx` (on top of `claude/project-thread-9e6hnr`), tests pass.
 - Moderation tabs wrap instead of running off screen; header name truncates; Explore Date/Within no longer overlap.
