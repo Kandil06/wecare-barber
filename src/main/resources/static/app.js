@@ -122,7 +122,7 @@ function renderChrome() {
     navAdminLabel.textContent = t(navAdminLabel.dataset.i18n);
   }
   document.getElementById("bell").hidden = !state.user;
-  const route = (location.hash.split("/")[1] || "explore").replace("shop", "explore").replace("pay", "bookings");
+  const route = (location.hash.split("/")[1] || "explore").replace("shop", "explore").replace("pay", "bookings").replace("favorites", "account");
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === route || (route === "" && a.dataset.nav === "explore")));
   refreshBadge();
 }
@@ -141,6 +141,7 @@ async function refreshBadge() {
 async function viewExplore() {
   const f = state.filters;
   $view.innerHTML = `
+    ${state.token ? `<a class="favlink" href="#/favorites">♥\uFE0E ${t("favTitle")}</a>` : ""}
     <h2>${t("featured")}</h2>
     <div class="carousel" id="featured"><div class="muted">${t("loading")}</div></div>
 
@@ -272,12 +273,13 @@ async function search(userInitiated) {
             <div class="muted">${esc(s.address || s.city || "")}${s.distanceKm != null ? " · " + s.distanceKm + " km" : ""}</div>
             <div style="margin-top:4px">${ratingBadge(s.averageRating, s.reviewCount)}</div>
           </div>
-          <div class="end"><div class="muted">${t("from")}</div><div class="price">${money(s.fromPrice)}</div></div>
+          <div class="end">${heartBtn(s.id)}<div class="muted">${t("from")}</div><div class="price">${money(s.fromPrice)}</div></div>
         </div>
         ${s.nextFreeSlot ? `<div style="margin-top:10px" class="muted">${t("nextFree", { time: `<b style="color:var(--burgundy)">${time(s.nextFreeSlot)}</b>`, date: esc(f.date) })}</div>`
           : f.date ? `<div style="margin-top:10px" class="muted">${t("fullyBooked", { date: esc(f.date) })}</div>` : ""}
       </div>`).join("") : `<div class="empty">${t("noMatch")}</div>`);
     bindShopLinks(el);
+    syncHearts(el);
   } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 
@@ -314,7 +316,7 @@ async function viewShop(id, showAll = false) {
 
   $view.innerHTML = `
     <div class="card burgundy" style="margin-top:18px">
-      <div class="row between"><span class="tag sponsored">${label("shopType", shop.shopType)}</span>${ratingBadge(shop.averageRating, shop.reviewCount)}</div>
+      <div class="row between"><span class="tag sponsored">${label("shopType", shop.shopType)}</span><span class="row" style="gap:6px">${ratingBadge(shop.averageRating, shop.reviewCount)}${heartBtn(shop.id, true)}</span></div>
       <h1 style="margin-top:10px">${esc(shop.name)}</h1>
       <div class="muted" style="margin-top:4px">${esc(shop.address || "")}${shop.city ? ", " + esc(shop.city) : ""}</div>
       <div class="row wrap" style="margin-top:12px;gap:8px">
@@ -404,6 +406,7 @@ async function viewShop(id, showAll = false) {
     } catch (e) { toast(e.message, true); refresh(); }
   };
 
+  syncHearts($view);
   loadReviews(id);
 }
 
@@ -621,6 +624,7 @@ function viewAccount() {
         <div class="muted">${label("role", state.user.role)}</div>
         <button class="btn block ghost" id="logout">${t("logout")}</button>
       </div>
+      <a class="card clickable row between favcard" href="#/favorites"><span>♥\uFE0E ${t("favTitle")}</span><span class="muted">›</span></a>
       <h2>${t("language")}</h2>
       ${languagePicker()}
       <h2>${t("changePassword")}</h2>
@@ -1479,6 +1483,85 @@ async function loadAd() {
   } catch { /* ads are optional */ }
 }
 
+// ---------- Favourites ----------
+// The heart on shop cards and the shop page, and the #/favorites list. Only shown when logged in.
+const favs = { token: null, ids: new Set(), loading: null };
+
+/** The caller's saved shop ids, fetched once per login (the token is the cache key). */
+function loadFavs() {
+  if (!state.token) return Promise.resolve(new Set());
+  if (favs.token === state.token && favs.loading) return favs.loading;
+  favs.token = state.token;
+  favs.ids = new Set();
+  favs.loading = api("/api/favorites")
+    .then(list => (favs.ids = new Set(list.map(s => s.id))))
+    .catch(() => { favs.loading = null; return favs.ids; });
+  return favs.loading;
+}
+const isFav = id => favs.token === state.token && favs.ids.has(+id);
+
+function heartBtn(shopId, onDark = false) {
+  if (!state.token) return "";
+  const on = isFav(shopId);
+  return `<button type="button" class="heart${onDark ? " light" : ""}${on ? " on" : ""}" data-fav="${shopId}"
+    aria-pressed="${on}" aria-label="${t(on ? "favRemove" : "favAdd")}" title="${t(on ? "favRemove" : "favAdd")}">${on ? "♥" : "♡"}\uFE0E</button>`;
+}
+function paintHeart(b, on) {
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", on);
+  b.setAttribute("aria-label", t(on ? "favRemove" : "favAdd"));
+  b.title = t(on ? "favRemove" : "favAdd");
+  b.textContent = (on ? "♥" : "♡") + "\uFE0E";
+}
+
+/** Wires every heart under root, and repaints them once the saved list has loaded. */
+function syncHearts(root) {
+  const hearts = root.querySelectorAll("[data-fav]");
+  if (!state.token || !hearts.length) return;
+  hearts.forEach(b => b.onclick = async e => {
+    e.stopPropagation(); e.preventDefault(); // the card behind it opens the shop
+    const id = +b.dataset.fav, on = !isFav(id);
+    on ? favs.ids.add(id) : favs.ids.delete(id);
+    root.querySelectorAll(`[data-fav="${id}"]`).forEach(x => paintHeart(x, on));
+    try {
+      await api("/api/favorites/" + id, { method: on ? "PUT" : "DELETE" });
+      toast(t(on ? "favAdded" : "favRemoved"));
+    } catch (err) {
+      on ? favs.ids.delete(id) : favs.ids.add(id);
+      root.querySelectorAll(`[data-fav="${id}"]`).forEach(x => paintHeart(x, !on));
+      toast(err.message, true);
+    }
+  });
+  loadFavs().then(() => hearts.forEach(b => paintHeart(b, isFav(b.dataset.fav))));
+}
+
+async function viewFavorites() {
+  if (!state.token) return needLogin(t("favLoginWhy"));
+  $view.innerHTML = `<h2>${t("favTitle")}</h2><div id="fav-list"><div class="empty">${t("loading")}</div></div>`;
+  const el = document.getElementById("fav-list");
+  try {
+    const list = await api("/api/favorites");
+    favs.token = state.token; favs.ids = new Set(list.map(s => s.id)); favs.loading = Promise.resolve(favs.ids);
+    el.innerHTML = list.length ? list.map(s => `
+      <div class="card clickable" data-shop="${s.id}">
+        <div class="row between">
+          <div class="grow">
+            <div class="row wrap" style="gap:6px;margin-bottom:6px">
+              <span class="tag">${label("shopType", s.shopType)}</span>
+              ${s.homeServiceAvailable ? `<span class="tag dark">${t("homeService")}</span>` : ""}
+            </div>
+            <h3>${esc(s.name)}</h3>
+            <div class="muted">${esc(s.address || s.city || "")}</div>
+            <div style="margin-top:4px">${ratingBadge(s.averageRating, s.reviewCount)}</div>
+          </div>
+          <div class="end">${heartBtn(s.id)}${s.fromPrice != null ? `<div class="muted">${t("from")}</div><div class="price">${money(s.fromPrice)}</div>` : ""}</div>
+        </div>
+      </div>`).join("") : `<div class="empty"><p>${t("favEmpty")}</p><a class="btn" href="#/" style="text-decoration:none">${t("findBarber")}</a></div>`;
+    bindShopLinks(el);
+    syncHearts(el);
+  } catch (e) { el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
 // ---------- Router ----------
 async function route() {
   const [, page, id] = location.hash.split("/");
@@ -1491,6 +1574,7 @@ async function route() {
   if (page === "owner") return viewOwner();
   if (page === "admin") return viewAdmin();
   if (page === "account") return viewAccount();
+  if (page === "favorites") return viewFavorites();
   return viewExplore();
 }
 
