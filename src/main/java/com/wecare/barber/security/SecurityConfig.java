@@ -84,6 +84,9 @@ public class SecurityConfig {
                         // their ID and see its status; the rest of the owner dashboard opens once it's approved.
                         .requestMatchers("/api/owner/verification").hasAnyRole("SHOP_OWNER", "SHOP_OWNER_PENDING", "ADMIN")
                         .requestMatchers("/api/owner/**").hasAnyRole("SHOP_OWNER", "ADMIN")
+                        // Money and platform numbers: admin only, never moderators (listed first so no wider rule can open them).
+                        .requestMatchers("/api/admin/reports/**", "/api/admin/contracts/**", "/api/admin/bookings/**",
+                                "/api/admin/payments/**", "/api/admin/payments.csv").hasRole("ADMIN")
                         // Moderators: ID checks, banning accounts and reported reviews. Everything else under /api/admin is admin-only.
                         .requestMatchers("/api/admin/verifications/**", "/api/admin/reviews/**").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/admin/users").hasAnyRole("ADMIN", "MODERATOR")

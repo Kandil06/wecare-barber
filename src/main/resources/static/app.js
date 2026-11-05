@@ -1168,16 +1168,22 @@ function bindVerificationForm() {
 // ---------- Admin: review shop owners' IDs ----------
 async function viewAdmin() {
   if (!state.user || (state.user.role !== "ADMIN" && state.user.role !== "MODERATOR")) return needLogin(t("moderatorWhy"));
-  const status = sessionStorage.getItem("admin-tab") || "PENDING";
+  // Reports and contracts are about money: admin only, never shown to moderators (the server refuses them too).
+  const tabs = ["PENDING", "APPROVED", "REJECTED", "REPORTED", "ACCOUNTS"]
+    .concat(state.user.role === "ADMIN" ? ["REPORTS", "CONTRACTS"] : []);
+  let status = sessionStorage.getItem("admin-tab") || "PENDING";
+  if (!tabs.includes(status)) status = "PENDING";
   $view.innerHTML = `
     <h2>${state.user.role === "MODERATOR" ? t("moderationTitle") : t("idReviews")}</h2>
-    <div class="tabs" id="vtabs">${["PENDING", "APPROVED", "REJECTED", "REPORTED", "ACCOUNTS"].map(s =>
+    <div class="tabs" id="vtabs">${tabs.map(s =>
       `<button data-s="${s}" class="${s === status ? "on" : ""}">${t("vs_" + s)}</button>`).join("")}</div>
     <div id="vlist" style="margin-top:14px"><div class="empty">${t("loading")}</div></div>`;
   document.querySelectorAll("#vtabs button").forEach(b => b.onclick = () => { sessionStorage.setItem("admin-tab", b.dataset.s); viewAdmin(); });
   const el = document.getElementById("vlist");
   if (status === "REPORTED") return loadReportedReviews(el);
   if (status === "ACCOUNTS") return loadAccounts(el);
+  if (status === "REPORTS") return loadReports(el);
+  if (status === "CONTRACTS") return loadContracts(el);
   try {
     const list = await api("/api/admin/verifications?status=" + status);
     el.innerHTML = list.length ? list.map(v => `
@@ -1325,6 +1331,253 @@ function loadAccounts(el) {
   let debounce = null;
   qInput.oninput = () => { clearTimeout(debounce); debounce = setTimeout(refresh, 300); };
   bannedBox.onchange = refresh;
+  refresh();
+}
+
+// ---------- Admin only: reports (numbers, all bookings, deposit reconciliation) ----------
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage off */ } };
+const fmtDay = d => d ? new Date(d + "T12:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
+const fmtWhen = iso => iso ? new Date(iso).toLocaleString(locale(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+
+function pager(p, attr) {
+  if (!p || p.totalPages <= 1) return "";
+  return `<div class="row between" style="margin-top:8px">
+    <button class="btn small ghost" ${attr}="${p.page - 1}" ${p.page <= 0 ? "disabled" : ""}>${t("prevPage")}</button>
+    <span class="muted">${t("pageOf", { page: p.page + 1, pages: p.totalPages, total: p.totalItems })}</span>
+    <button class="btn small ghost" ${attr}="${p.page + 1}" ${p.page + 1 >= p.totalPages ? "disabled" : ""}>${t("nextPage")}</button></div>`;
+}
+
+function loadReports(el) {
+  const from0 = ssGet("rep-from") || today(-29);
+  const to0 = ssGet("rep-to") || today();
+  el.innerHTML = `
+    <div class="card">
+      <div class="grid2">
+        <div><label>${t("fromDate")}</label><input id="rep-from" type="date" value="${esc(from0)}"></div>
+        <div><label>${t("toDate")}</label><input id="rep-to" type="date" value="${esc(to0)}"></div>
+      </div>
+      <button class="btn small" id="rep-go" style="margin-top:10px">${t("showReport")}</button>
+    </div>
+    <div id="rep-summary"><div class="empty">${t("loading")}</div></div>
+    <h3 style="margin-top:20px">${t("allBookings")}</h3>
+    <div class="card">
+      <label>${t("repStatus")}</label>
+      <select id="rep-status"><option value="">${t("all")}</option>${["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"]
+        .map(s => `<option value="${s}" ${ssGet("rep-status") === s ? "selected" : ""}>${esc(label("status", s))}</option>`).join("")}</select>
+    </div>
+    <div id="rep-bookings"></div>
+    <div class="row between wrap" style="margin-top:20px;gap:8px">
+      <h3 style="margin:0">${t("paymentsTitle")}</h3>
+      <button class="btn small" id="rep-csv">${t("downloadCsv")}</button>
+    </div>
+    <p class="muted" style="margin:4px 0 8px">${t("paymentsHint")}</p>
+    <div id="rep-payments"></div>`;
+  const fromEl = document.getElementById("rep-from"), toEl = document.getElementById("rep-to");
+  const statusEl = document.getElementById("rep-status");
+  const q = () => `from=${encodeURIComponent(fromEl.value)}&to=${encodeURIComponent(toEl.value)}`;
+  const n = v => Number(v || 0).toLocaleString(locale());
+
+  const stat = (value, name) => `<div class="stat"><b>${value}</b><span>${esc(name)}</span></div>`;
+  const summary = async () => {
+    const box = document.getElementById("rep-summary");
+    try {
+      const s = await api(`/api/admin/reports/summary?${q()}`);
+      const d = s.deposits, c = s.contracts;
+      box.innerHTML = `
+        <div class="card"><h3>${t("repPlatform")}</h3><div class="stats">
+          ${stat(n(s.totalUsers), t("repUsers"))}
+          ${stat(n(s.usersByRole.CUSTOMER), label("role", "CUSTOMER"))}
+          ${stat(n(s.usersByRole.SHOP_OWNER), label("role", "SHOP_OWNER"))}
+          ${stat(n(s.usersByRole.MODERATOR), label("role", "MODERATOR"))}
+          ${stat(n(s.listedShops), t("repListedShops"))}
+          ${stat(n(s.totalShops), t("repAllShops"))}
+        </div></div>
+        <div class="card"><h3>${t("repBookings")}</h3><p class="muted" style="margin:0 0 8px">${esc(fmtDay(s.from))} – ${esc(fmtDay(s.to))}</p><div class="stats">
+          ${stat(n(s.totalBookings), t("all"))}
+          ${["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"].map(k => stat(n(s.bookingsByStatus[k]), label("status", k))).join("")}
+        </div></div>
+        <div class="card"><h3>${t("repDeposits")}</h3><div class="stats">
+          ${stat(money(d.collected.amount), t("repCollected", { n: n(d.collected.count) }))}
+          ${stat(money(d.paid.amount), t("repHeld", { n: n(d.paid.count) }))}
+          ${stat(money(d.refunded.amount), t("repRefunded", { n: n(d.refunded.count) }))}
+          ${stat(money(d.forfeited.amount), t("repForfeited", { n: n(d.forfeited.count) }))}
+        </div></div>
+        <div class="card"><h3>${t("repContracts")}</h3><div class="stats">
+          ${stat(n(c.active), t("repActiveContracts"))}
+          ${stat(n(c.expiringSoon), t("repExpiring", { days: c.expiringWithinDays }))}
+          ${stat(money(c.revenueInRange), t("repRevenue", { n: n(c.paidInRange) }))}
+        </div></div>`;
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+
+  const bookingsTable = async (page = 0) => {
+    const box = document.getElementById("rep-bookings");
+    try {
+      const st = statusEl.value;
+      const p = await api(`/api/admin/bookings?${q()}&page=${page}${st ? "&status=" + st : ""}`);
+      box.innerHTML = p.items.length ? `<div class="table-wrap"><table class="data">
+        <thead><tr><th>${t("colWhen")}</th><th>${t("colShop")}</th><th>${t("colCustomer")}</th><th>${t("colTotal")}</th><th>${t("repStatus")}</th><th>${t("colDeposit")}</th></tr></thead>
+        <tbody>${p.items.map(b => `<tr>
+          <td>${esc(dateTime(b.startTime))}</td>
+          <td>${esc(b.shopName)}</td>
+          <td>${esc(b.customerName)}<div class="muted" dir="ltr">${esc(b.customerEmail)}</div></td>
+          <td>${esc(money(b.totalPrice))}</td>
+          <td><span class="status ${esc(b.status)}">${esc(label("status", b.status))}</span></td>
+          <td>${Number(b.depositAmount) > 0 ? esc(money(b.depositAmount)) + `<div class="muted">${esc(label("deposit", b.depositStatus))}</div>` : "—"}</td>
+        </tr>`).join("")}</tbody></table></div>${pager(p, "data-bpage")}` : `<div class="empty">${t("noBookingsRange")}</div>`;
+      box.querySelectorAll("[data-bpage]").forEach(b => b.onclick = () => bookingsTable(+b.dataset.bpage));
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+
+  const paymentsTable = async (page = 0) => {
+    const box = document.getElementById("rep-payments");
+    try {
+      const p = await api(`/api/admin/payments?${q()}&page=${page}`);
+      box.innerHTML = p.items.length ? `<div class="table-wrap"><table class="data">
+        <thead><tr><th>${t("colPaidAt")}</th><th>${t("colReference")}</th><th>${t("colAmount")}</th><th>${t("repStatus")}</th><th>${t("colShop")}</th><th>${t("colCustomer")}</th><th>#</th></tr></thead>
+        <tbody>${p.items.map(r => `<tr>
+          <td>${esc(fmtWhen(r.paidAt))}</td>
+          <td dir="ltr" class="mono">${esc(r.paymentReference || "—")}</td>
+          <td>${esc(money(r.amount))}</td>
+          <td>${esc(label("deposit", r.depositStatus))}</td>
+          <td>${esc(r.shopName)}</td>
+          <td>${esc(r.customerName)}<div class="muted" dir="ltr">${esc(r.customerEmail)}</div></td>
+          <td dir="ltr">${esc(r.bookingId)}</td>
+        </tr>`).join("")}</tbody></table></div>${pager(p, "data-ppage")}` : `<div class="empty">${t("noPayments")}</div>`;
+      box.querySelectorAll("[data-ppage]").forEach(b => b.onclick = () => paymentsTable(+b.dataset.ppage));
+    } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+
+  const all = () => {
+    if (fromEl.value && toEl.value && toEl.value < fromEl.value) return toast(t("rangeInvalid"), true);
+    ssSet("rep-from", fromEl.value); ssSet("rep-to", toEl.value);
+    summary(); bookingsTable(); paymentsTable();
+  };
+  document.getElementById("rep-go").onclick = all;
+  statusEl.onchange = () => { ssSet("rep-status", statusEl.value); bookingsTable(); };
+  // The CSV needs the admin's token, so fetch it as a file and hand it to the browser to save.
+  document.getElementById("rep-csv").onclick = async () => {
+    try {
+      const file = await api(`/api/admin/payments.csv?${q()}`, { blob: true });
+      const url = URL.createObjectURL(file);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `wecare-payments-${fromEl.value}-to-${toEl.value}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e) { toast(e.message, true); }
+  };
+  all();
+}
+
+// ---------- Admin only: barbers' yearly contracts (the platform's income) ----------
+function loadContracts(el) {
+  const filter0 = ssGet("ctr-filter") || "";
+  el.innerHTML = `
+    <div class="card">
+      <div class="row between wrap" style="gap:8px">
+        <select id="ctr-filter" style="flex:1 1 160px">${["", "active", "expiring", "expired", "unpaid"].map(f =>
+          `<option value="${f}" ${f === filter0 ? "selected" : ""}>${t("ctrF_" + (f || "all"))}</option>`).join("")}</select>
+        <button class="btn small" id="ctr-add">${t("addContract")}</button>
+      </div>
+    </div>
+    <div id="ctr-form"></div>
+    <div id="ctr-list"><div class="empty">${t("loading")}</div></div>`;
+  const filterEl = document.getElementById("ctr-filter");
+  const formEl = document.getElementById("ctr-form");
+  const listEl = document.getElementById("ctr-list");
+  let owners = null; // loaded once, the first time the form opens
+  let rows = [];
+
+  const plusYear = d => { const [y, m, dd] = d.split("-"); return `${+y + 1}-${m}-${dd}`; };
+  const daysText = c => c.state === "EXPIRED" ? t("ctrExpiredAgo", { n: -c.daysLeft })
+    : c.state === "UPCOMING" ? t("ctrStartsOn", { date: fmtDay(c.startDate) }) : t("ctrDaysLeft", { n: c.daysLeft });
+
+  const refresh = async () => {
+    ssSet("ctr-filter", filterEl.value);
+    try {
+      rows = await api(`/api/admin/contracts${filterEl.value ? "?status=" + filterEl.value : ""}`);
+      listEl.innerHTML = rows.length ? `<div class="table-wrap"><table class="data">
+        <thead><tr><th>${t("colOwner")}</th><th>${t("colShop")}</th><th>${t("colPeriod")}</th><th>${t("colFee")}</th><th>${t("colPaid")}</th><th>${t("colDaysLeft")}</th><th></th></tr></thead>
+        <tbody>${rows.map(c => `<tr>
+          <td>${esc(c.ownerName)}<div class="muted" dir="ltr">${esc(c.ownerEmail)}</div></td>
+          <td>${esc(c.shopName || "—")}</td>
+          <td>${esc(fmtDay(c.startDate))} – ${esc(fmtDay(c.endDate))}</td>
+          <td>${esc(money(c.feeEgp))}</td>
+          <td>${c.paid ? `${t("ctrPaidYes")}<div class="muted">${esc(fmtWhen(c.paidAt))}</div>${c.paymentNote ? `<div class="muted">${esc(c.paymentNote)}</div>` : ""}` : `<span class="status CANCELLED">${t("unpaidTag")}</span>`}</td>
+          <td><span class="status ${c.state === "ACTIVE" ? "CONFIRMED" : c.state === "EXPIRED" ? "CANCELLED" : ""}">${esc(label("contract", c.state))}</span><div class="muted">${esc(daysText(c))}</div></td>
+          <td><div class="row wrap" style="gap:4px">
+            <button class="btn small ghost" data-edit="${esc(c.id)}">${t("ctrEdit")}</button>
+            ${c.paid ? "" : `<button class="btn small" data-paid="${esc(c.id)}">${t("markPaid")}</button>`}</div></td>
+        </tr>${c.notes ? `<tr class="note"><td colspan="7" class="muted">${esc(c.notes)}</td></tr>` : ""}`).join("")}</tbody></table></div>`
+        : `<div class="empty">${t("noContracts")}</div>`;
+      listEl.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => openForm(rows.find(c => String(c.id) === b.dataset.edit)));
+      listEl.querySelectorAll("[data-paid]").forEach(b => b.onclick = async () => {
+        const note = prompt(t("markPaidPrompt"));
+        if (note === null) return;
+        try { await api(`/api/admin/contracts/${b.dataset.paid}/paid`, { method: "POST", body: { paymentNote: note.trim() } }); toast(t("markedPaid")); refresh(); }
+        catch (e) { toast(e.message, true); }
+      });
+    } catch (e) { listEl.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+
+  const openForm = async (c) => {
+    try { owners = owners || await api("/api/admin/contracts/owners"); } catch (e) { return toast(e.message, true); }
+    const start = c?.startDate || today();
+    formEl.innerHTML = `
+      <div class="card">
+        <h3>${c ? t("editContract") : t("addContract")}</h3>
+        <label>${t("colOwner")}</label>
+        <select id="cf-owner"><option value="">—</option>${owners.map(o =>
+          `<option value="${esc(o.id)}" ${c && c.ownerId === o.id ? "selected" : ""}>${esc(o.fullName)} · ${esc(o.email)}</option>`).join("")}</select>
+        <label>${t("colShop")} (${t("ctrOptional")})</label>
+        <select id="cf-shop"></select>
+        <label>${t("feeEgp", { currency: REGION.currencyLabel })}</label>
+        <input id="cf-fee" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(c?.feeEgp ?? "")}">
+        <div class="grid2">
+          <div><label>${t("startDate")}</label><input id="cf-start" type="date" value="${esc(start)}"></div>
+          <div><label>${t("endDate")}</label><input id="cf-end" type="date" value="${esc(c?.endDate || plusYear(start))}"></div>
+        </div>
+        <label>${t("paymentNoteLabel")}</label>
+        <input id="cf-pnote" maxlength="500" value="${esc(c?.paymentNote || "")}">
+        <label>${t("notesLabel")}</label>
+        <textarea id="cf-notes" maxlength="2000" rows="2">${esc(c?.notes || "")}</textarea>
+        <div class="row wrap" style="gap:6px;margin-top:10px">
+          <button class="btn small" id="cf-save">${t("save")}</button>
+          <button class="btn small ghost" id="cf-cancel">${t("cancel")}</button></div>
+      </div>`;
+    const ownerEl = document.getElementById("cf-owner"), shopEl = document.getElementById("cf-shop");
+    const fillShops = (selected) => {
+      const o = owners.find(x => String(x.id) === ownerEl.value);
+      shopEl.innerHTML = `<option value="">—</option>` + (o ? o.shops.map(s =>
+        `<option value="${esc(s.id)}" ${selected === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("") : "");
+    };
+    fillShops(c?.shopId);
+    ownerEl.onchange = () => fillShops(null);
+    document.getElementById("cf-cancel").onclick = () => { formEl.innerHTML = ""; };
+    document.getElementById("cf-save").onclick = async () => {
+      const body = {
+        ownerId: ownerEl.value ? +ownerEl.value : null,
+        shopId: shopEl.value ? +shopEl.value : null,
+        feeEgp: document.getElementById("cf-fee").value === "" ? null : document.getElementById("cf-fee").value,
+        startDate: document.getElementById("cf-start").value || null,
+        endDate: document.getElementById("cf-end").value || null,
+        paymentNote: document.getElementById("cf-pnote").value,
+        notes: document.getElementById("cf-notes").value,
+      };
+      if (!body.ownerId || body.feeEgp == null || !body.startDate || !body.endDate) return toast(t("contractMissing"), true);
+      if (body.endDate <= body.startDate) return toast(t("contractDates"), true);
+      try {
+        await api(c ? `/api/admin/contracts/${c.id}` : "/api/admin/contracts", { method: c ? "PUT" : "POST", body });
+        toast(t("contractSaved")); formEl.innerHTML = ""; refresh();
+      } catch (e) { toast(e.message, true); }
+    };
+    formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  document.getElementById("ctr-add").onclick = () => openForm(null);
+  filterEl.onchange = refresh;
   refresh();
 }
 
