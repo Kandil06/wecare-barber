@@ -58,7 +58,7 @@ const I18N = {
 
     policyTitle: "Return policy",
     policy: "After the barber confirms your booking you pay a {percent}% deposit. Cancel at least {hours} hours before your appointment and you get it back in full. Otherwise the deposit is not refunded: that includes cancelling less than {hours} hours before, not showing up, or arriving more than 10 minutes after your appointment time. If the shop cancels, your deposit is always refunded.",
-    policyPayAtShop: "No payment in the app: you pay the full price at the shop. Please cancel at least {hours} hours before your appointment if you can't make it.",
+    policyPayAtShop: "No payment in the app: you pay the full price at the shop. Please cancel at least {hours} hours before your appointment if you can't make it. If you don't show up, or arrive more than 10 minutes late, you lose the booking.",
 
     signedIn: "Signed in", logout: "Log out", theme: "Theme", language: "Language",
     login: "Log in", register: "Register", iAm: "I am a", customer: "Customer", owner: "Barber / salon owner",
@@ -194,7 +194,7 @@ const I18N = {
 
     policyTitle: "سياسة الاسترداد",
     policy: "بعد أن يؤكد الحلاق حجزك تدفع عربونًا بنسبة {percent}%. إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل يُرد لك العربون كاملًا. وفي غير ذلك لا يُرد العربون، ويشمل ذلك الإلغاء قبل الموعد بأقل من {hours} ساعات، أو عدم الحضور، أو الوصول بعد موعدك بأكثر من 10 دقائق. وإذا ألغى المحل الحجز يُرد لك العربون دائمًا.",
-    policyPayAtShop: "لا يوجد دفع داخل التطبيق: تدفع السعر كاملًا في المحل. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور.",
+    policyPayAtShop: "لا يوجد دفع داخل التطبيق: تدفع السعر كاملًا في المحل. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور. وإذا لم تحضر، أو وصلت بعد موعدك بأكثر من 10 دقائق، يُلغى حجزك.",
 
     signedIn: "تم تسجيل الدخول", logout: "تسجيل الخروج", theme: "الألوان", language: "اللغة",
     login: "تسجيل الدخول", register: "حساب جديد", iAm: "أنا", customer: "عميل", owner: "صاحب محل حلاقة / صالون",
