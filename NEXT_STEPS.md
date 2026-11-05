@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-05
 
-## Launch gaps (2026-11-05) — built and tested, NOT deployed
+## Launch gaps (2026-11-05) — DEPLOYED to wecareworkshop.com (backup: backups/wecare-before-launch-gaps.dump). Paymob code is live too but payments stay off (PAYMENT_PROVIDER not set)
 Branch `claude/launch-gaps` (on top of `claude/project-thread-62itfx`). `./mvnw test`: 124 tests, 0 failures.
 - Deposit: 20% of the booking, at least 20 EGP and at most 75 EGP; bookings under 60 EGP have no deposit
   (`app.booking.deposit-min/-max/-from-total` in application.yml). Only matters once Paymob is switched on.
