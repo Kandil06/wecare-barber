@@ -458,9 +458,11 @@ async function viewBookings() {
         <div class="row between" style="margin-top:8px"><div class="price">${money(b.totalPrice)}</div>
           <div class="row" style="gap:6px">
             ${b.depositStatus === "DUE" && b.status === "CONFIRMED" ? `<a class="btn small" href="#/pay/${b.id}" style="text-decoration:none">${t("payDeposit")}</a>` : ""}
+            ${b.canReschedule ? `<button class="btn small ghost" data-resched="${b.id}">${t("changeTime")}</button>` : ""}
             ${active(b) ? `<button class="btn small ghost" data-cancel="${b.id}">${t("cancel")}</button>` : ""}
           </div>
         </div>
+        ${b.canReschedule ? `<div class="resched" id="resched-${b.id}" hidden></div>` : ""}
         ${b.status === "COMPLETED" ? (b.reviewRating
           ? `<div class="muted" style="margin-top:8px">${t("yourRating")}: <span class="stars">${stars(b.reviewRating)}</span></div>`
           : reviewForm(b.id)) : ""}
@@ -477,9 +479,53 @@ async function viewBookings() {
       catch (e) { toast(e.message, true); }
     });
     bindReviewForms();
+    bindReschedule(list);
     const focus = sessionStorage.getItem("focus-booking");
     if (focus) { sessionStorage.removeItem("focus-booking"); document.getElementById("booking-" + focus)?.scrollIntoView({ block: "center" }); }
   } catch (e) { document.getElementById("list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+// "Change time": same services, duration and price; only free times of that shop on the chosen date.
+function bindReschedule(list) {
+  document.querySelectorAll("[data-resched]").forEach(btn => btn.onclick = () => {
+    const b = list.find(x => x.id === +btn.dataset.resched);
+    const box = document.getElementById("resched-" + b.id);
+    if (!box.hidden) { box.hidden = true; return; }
+    const day = b.startTime.slice(0, 10);
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="eyebrow" style="margin-top:12px">${t("pickNewTime")}</div>
+      <input type="date" min="${today()}" value="${day < today() ? today() : day}">
+      <div class="muted resched-info" style="margin:10px 0">${t("loadingTimes")}</div>
+      <div class="slots"></div>
+      <button class="btn small block" style="margin-top:10px" disabled>${t("confirmNewTime")}</button>`;
+    const dateEl = box.querySelector("input"), info = box.querySelector(".resched-info"),
+      slotsEl = box.querySelector(".slots"), ok = box.querySelector(".btn");
+    let chosen = null;
+    const load = async () => {
+      chosen = null; ok.disabled = true; slotsEl.innerHTML = ""; info.textContent = t("loadingTimes");
+      try {
+        const r = await api(`/api/shops/${b.shopId}/slots?date=${dateEl.value}&serviceIds=${b.services.map(s => s.id).join(",")}&atHome=${b.atHome}`);
+        const slots = r.slots.filter(s => s.start.slice(0, 16) !== b.startTime.slice(0, 16));
+        info.textContent = slots.length ? t("freeTimes", { min: r.totalDurationMinutes, n: slots.length }) : t("noTimes");
+        slotsEl.innerHTML = slots.map(s => `<button class="slot" data-start="${s.start}">${time(s.start)}</button>`).join("");
+        slotsEl.querySelectorAll(".slot").forEach(x => x.onclick = () => {
+          slotsEl.querySelectorAll(".slot").forEach(y => y.classList.toggle("on", y === x));
+          chosen = x.dataset.start; ok.disabled = false;
+        });
+      } catch (e) { info.textContent = e.message; }
+    };
+    dateEl.onchange = load;
+    ok.onclick = async () => {
+      if (!chosen) return;
+      ok.disabled = true;
+      try {
+        const moved = await api(`/api/bookings/${b.id}/reschedule`, { method: "POST", body: { startTime: chosen.slice(0, 16) } });
+        toast(t("rescheduled", { when: dateTime(moved.startTime) })); viewBookings();
+      } catch (e) { toast(e.message, true); load(); }
+    };
+    load();
+  });
 }
 
 function reviewForm(bookingId) {
@@ -594,6 +640,7 @@ async function viewNotifications() {
       const type = el.dataset.type;
       location.hash = type === "DEPOSIT_DUE" ? "#/pay/" + el.dataset.booking
         : type === "VERIFICATION_SUBMITTED" ? "#/admin"
+        : type === "BOOKING_RESCHEDULED" ? "#/owner"
         : type.startsWith("VERIFICATION_") ? "#/owner" : "#/bookings";
     });
   } catch (e) { document.getElementById("notes").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }

@@ -13,8 +13,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashSet;
 import java.util.List;
 
@@ -29,10 +33,16 @@ public class BookingService {
     private final AvailabilityService availability;
     private final BookingPolicy policy;
     private final DepositService deposits;
+    private final NotificationService notifications;
+    private final Clock clock;
+
+    /** A booking can be moved at most this many times. */
+    static final int MAX_RESCHEDULES = 2;
 
     public BookingService(ShopRepository shops, ServiceOfferingRepository offerings, BookingRepository bookings,
                           ReviewRepository reviews, UserRepository users, AvailabilityService availability,
-                          BookingPolicy policy, DepositService deposits) {
+                          BookingPolicy policy, DepositService deposits, NotificationService notifications,
+                          Clock clock) {
         this.shops = shops;
         this.offerings = offerings;
         this.bookings = bookings;
@@ -41,6 +51,8 @@ public class BookingService {
         this.availability = availability;
         this.policy = policy;
         this.deposits = deposits;
+        this.notifications = notifications;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -158,6 +170,47 @@ public class BookingService {
         return response(b);
     }
 
+    /**
+     * Moves the booking to a new start time. Same services, duration and price; status and deposit stay as they are.
+     * Only inside the free-cancellation window (so it can't be used to dodge the late-cancel rule) and at most
+     * {@link #MAX_RESCHEDULES} times.
+     */
+    @Transactional
+    public BookingResponse reschedule(AuthUser caller, Long bookingId, LocalDateTime newStart) {
+        Booking b = ownBookingForUpdate(caller, bookingId);
+        // Same shop row lock as create(): bookings and reschedules for one shop are checked one at a time.
+        Shop shop = shops.findByIdForUpdate(b.getShop().getId()).orElseThrow(() -> ApiException.notFound("Shop"));
+
+        if (b.getStatus() != BookingStatus.PENDING && b.getStatus() != BookingStatus.CONFIRMED) {
+            throw ApiException.badRequest("Booking is already " + b.getStatus() + " and can't be rescheduled");
+        }
+        if (b.getRescheduleCount() >= MAX_RESCHEDULES) {
+            throw ApiException.badRequest("This booking has already been rescheduled " + MAX_RESCHEDULES
+                    + " times. Please cancel it and book again");
+        }
+        LocalDateTime now = shopNow(shop);
+        if (!policy.refundable(now, b.getStartTime())) {
+            throw ApiException.badRequest("Bookings can only be rescheduled more than "
+                    + policy.freeCancellationHours() + " hours before they start");
+        }
+        if (newStart == null || !newStart.isAfter(now)) {
+            throw ApiException.badRequest("Choose a time in the future");
+        }
+        if (newStart.equals(b.getStartTime())) {
+            throw ApiException.badRequest("The booking is already at that time");
+        }
+        int duration = (int) Duration.between(b.getStartTime(), b.getEndTime()).toMinutes();
+        if (!availability.isFreeIgnoring(shop, newStart, duration, b.getId())) {
+            throw ApiException.conflict("That time is no longer available, please choose another slot");
+        }
+
+        b.setStartTime(newStart);
+        b.setEndTime(newStart.plusMinutes(duration));
+        b.setRescheduleCount(b.getRescheduleCount() + 1);
+        notifications.notify(shop.getOwner(), NotificationType.BOOKING_RESCHEDULED, b, null);
+        return response(b);
+    }
+
     @Transactional
     public BookingResponse payDeposit(AuthUser caller, Long bookingId, PaymentMethod method) {
         Booking b = ownBooking(caller, bookingId);
@@ -176,8 +229,25 @@ public class BookingService {
                 .orElseThrow(() -> ApiException.notFound("Booking"));
     }
 
+    private Booking ownBookingForUpdate(AuthUser caller, Long bookingId) {
+        return bookings.findByIdForUpdate(bookingId)
+                .filter(b -> b.getCustomer().getId().equals(caller.id()))
+                .orElseThrow(() -> ApiException.notFound("Booking"));
+    }
+
+    private LocalDateTime shopNow(Shop shop) {
+        return LocalDateTime.now(clock.withZone(ZoneId.of(shop.getTimeZone())));
+    }
+
+    /** Mirrors the checks in {@link #reschedule}, except the new time. */
+    private boolean canReschedule(Booking b) {
+        return (b.getStatus() == BookingStatus.PENDING || b.getStatus() == BookingStatus.CONFIRMED)
+                && b.getRescheduleCount() < MAX_RESCHEDULES
+                && policy.refundable(shopNow(b.getShop()), b.getStartTime());
+    }
+
     private BookingResponse response(Booking b) {
-        return BookingResponse.of(b, policy.freeCancellationHours());
+        return BookingResponse.of(b, policy.freeCancellationHours(), canReschedule(b));
     }
 
     private List<ServiceOffering> resolveServices(Shop shop, List<Long> serviceIds, boolean atHome) {

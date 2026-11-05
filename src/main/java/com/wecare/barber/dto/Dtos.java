@@ -293,8 +293,14 @@ public final class Dtos {
                                   /** The customer's star rating, or null if not reviewed yet. */
                                   Integer reviewRating,
                                   /** Only on a deposit payment with a hosted-checkout provider: open this page to pay. */
-                                  String checkoutUrl) {
+                                  String checkoutUrl,
+                                  /** The customer may still move this booking to another time. */
+                                  boolean canReschedule) {
         public static BookingResponse of(Booking b, int freeCancellationHours) {
+            return of(b, freeCancellationHours, false);
+        }
+
+        public static BookingResponse of(Booking b, int freeCancellationHours, boolean canReschedule) {
             return new BookingResponse(b.getId(), b.getShop().getId(), b.getShop().getName(),
                     b.getCustomer().getId(), b.getCustomer().getFullName(), b.getCustomer().getPhone(),
                     b.getServices().stream().map(ServiceResponse::of).toList(),
@@ -303,14 +309,18 @@ public final class Dtos {
                     b.getDepositAmount(), b.getDepositStatus(), b.getPaymentMethod(),
                     b.getStartTime() == null ? null : b.getStartTime().minusHours(freeCancellationHours),
                     b.getCancellationFee(),
-                    b.getReview() == null ? null : b.getReview().getRating(), null);
+                    b.getReview() == null ? null : b.getReview().getRating(), null, canReschedule);
         }
 
         public BookingResponse withCheckoutUrl(String url) {
             return new BookingResponse(id, shopId, shopName, customerId, customerName, customerPhone, services,
                     startTime, endTime, totalPrice, status, atHome, homeAddress, notes, depositAmount, depositStatus,
-                    paymentMethod, freeCancellationUntil, cancellationFee, reviewRating, url);
+                    paymentMethod, freeCancellationUntil, cancellationFee, reviewRating, url, canReschedule);
         }
+    }
+
+    /** Move a booking to a new start time (shop local time); services, duration and price stay the same. */
+    public record RescheduleBookingRequest(@NotNull @Future LocalDateTime startTime) {
     }
 
     public record PayDepositRequest(@NotNull PaymentMethod method) {
