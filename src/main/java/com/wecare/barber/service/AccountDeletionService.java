@@ -7,6 +7,7 @@ import com.wecare.barber.domain.Role;
 import com.wecare.barber.domain.Shop;
 import com.wecare.barber.domain.User;
 import com.wecare.barber.repo.BookingRepository;
+import com.wecare.barber.repo.FavoriteRepository;
 import com.wecare.barber.repo.IdDocumentRepository;
 import com.wecare.barber.repo.IdVerificationRepository;
 import com.wecare.barber.repo.NotificationRepository;
@@ -27,10 +28,10 @@ import java.util.UUID;
 /**
  * Account deletion, required by Google Play and the App Store.
  *
- * <p>What is erased: name, email, username, phone, password, notifications, home addresses and notes on
- * bookings, and (for shop owners) the ID
+ * <p>What is erased: name, email, username, phone, password, notifications, favourite shops, home addresses
+ * and notes on bookings, and (for shop owners) the ID
  * number and ID photos. Open bookings are cancelled with the normal deposit rules, and the owner's shops are
- * hidden. The user row itself stays, anonymised as "Deleted user", because past bookings and reviews point to
+ * hidden (and removed from everyone's favourites). The user row itself stays, anonymised as "Deleted user", because past bookings and reviews point to
  * it and shops need those numbers to add up. The privacy policy (privacy.html) describes exactly this.
  */
 @Service
@@ -43,6 +44,7 @@ public class AccountDeletionService {
     private final BookingRepository bookings;
     private final ShopRepository shops;
     private final NotificationRepository notifications;
+    private final FavoriteRepository favorites;
     private final IdVerificationRepository verifications;
     private final IdDocumentRepository documents;
     private final DepositService deposits;
@@ -52,7 +54,7 @@ public class AccountDeletionService {
     public AccountDeletionService(UserRepository users, BookingRepository bookings, ShopRepository shops,
                                   NotificationRepository notifications, IdVerificationRepository verifications,
                                   IdDocumentRepository documents, DepositService deposits,
-                                  PasswordEncoder encoder, Clock clock) {
+                                  PasswordEncoder encoder, Clock clock, FavoriteRepository favorites) {
         this.users = users;
         this.bookings = bookings;
         this.shops = shops;
@@ -62,6 +64,7 @@ public class AccountDeletionService {
         this.deposits = deposits;
         this.encoder = encoder;
         this.clock = clock;
+        this.favorites = favorites;
     }
 
     @Transactional
@@ -105,6 +108,10 @@ public class AccountDeletionService {
         }
 
         notifications.deleteByRecipient(userId);
+
+        // Favourites: the user's own, and other people's that point at this owner's (now hidden) shops.
+        favorites.deleteByUser(userId);
+        favorites.deleteByShopOwner(userId);
 
         String tag = "deleted-" + userId;
         user.setEmail(tag + "@deleted.invalid");

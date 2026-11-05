@@ -289,3 +289,20 @@ input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; 
   .grid2 { gap: 8px; }
   input, select { padding-inline: 14px; }
 }
+
+/* Favourites: heart toggle on shop cards and the shop page, and the links to #/favorites */
+.heart {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 36px; min-height: 36px; padding: 0; margin-bottom: 2px;
+  border: 0; background: transparent; cursor: pointer;
+  font: inherit; font-size: 1.4rem; line-height: 1; color: var(--muted);
+}
+.heart.on { color: var(--burgundy); }
+.heart.light { color: var(--sand); }
+.heart.light.on { color: var(--dusty-pink); }
+.heart:focus-visible { outline: 2px solid var(--dusty-pink); outline-offset: 2px; border-radius: var(--radius); }
+.favlink {
+  display: inline-block; margin-top: 16px; padding: 7px 14px; border-radius: var(--radius);
+  background: var(--dusty-pink); color: var(--burgundy); text-decoration: none; font-size: .85rem;
+}
+.favcard { text-decoration: none; color: var(--ink); }

@@ -130,6 +130,13 @@ const I18N = {
     deletePasswordLabel: "Type your password to confirm",
     deleteBtn: "Delete my account", deleteConfirm: "Delete your We Care account for good? This can't be undone.",
     deleteDone: "Your account has been deleted.", deleteAdminNo: "Admin accounts can't be deleted here.",
+
+    // Favourite shops
+    favTitle: "Favourites", favAdd: "Save to favourites", favRemove: "Remove from favourites",
+    favAdded: "Saved to favourites", favRemoved: "Removed from favourites",
+    favEmpty: "No favourites yet. Tap the heart on a shop to save it here.",
+    favLoginWhy: "Log in to save your favourite shops.",
+
     forgotPassword: "Forgot password?", resetTitle: "Reset your password",
     resetIntro: "Enter the email address of your account and we'll send you a code to choose a new password.",
     sendCode: "Send code",
@@ -266,6 +273,13 @@ const I18N = {
     deletePasswordLabel: "اكتب كلمة المرور للتأكيد",
     deleteBtn: "حذف حسابي", deleteConfirm: "هل تريد حذف حسابك في We Care نهائيًا؟ لا يمكن التراجع عن ذلك.",
     deleteDone: "تم حذف حسابك.", deleteAdminNo: "لا يمكن حذف حسابات الإدارة من هنا.",
+
+    // المحلات المفضلة
+    favTitle: "المفضلة", favAdd: "أضف إلى المفضلة", favRemove: "إزالة من المفضلة",
+    favAdded: "تمت الإضافة إلى المفضلة", favRemoved: "تمت الإزالة من المفضلة",
+    favEmpty: "لا توجد محلات مفضلة بعد. اضغط على القلب في أي محل لحفظه هنا.",
+    favLoginWhy: "سجّل الدخول لحفظ محلاتك المفضلة.",
+
     forgotPassword: "نسيت كلمة المرور؟", resetTitle: "إعادة تعيين كلمة المرور",
     resetIntro: "أدخل البريد الإلكتروني لحسابك وسنرسل إليك رمزًا لاختيار كلمة مرور جديدة.",
     sendCode: "إرسال الرمز",

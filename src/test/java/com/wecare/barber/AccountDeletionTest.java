@@ -2,6 +2,7 @@ package com.wecare.barber;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.wecare.barber.repo.FavoriteRepository;
 import com.wecare.barber.repo.IdVerificationRepository;
 import com.wecare.barber.repo.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,8 @@ class AccountDeletionTest {
     UserRepository users;
     @Autowired
     IdVerificationRepository verifications;
+    @Autowired
+    FavoriteRepository favorites;
 
     @Test
     void customerDeletesAccount_bookingCancelled_tokenAndLoginStopWorking_emailIsFreeAgain() throws Exception {
@@ -50,6 +53,7 @@ class AccountDeletionTest {
         long bookingId = call(post("/api/bookings"), customer, """
                 {"shopId":%d,"serviceIds":[%d],"startTime":"%sT10:00:00","notes":"Gate code 1234"}"""
                 .formatted(shopId, cutId, day), 201).get("id").asLong();
+        call(put("/api/favorites/" + shopId), customer, null, 204);
 
         // Wrong password: nothing happens
         call(post("/api/auth/delete-account"), customer, """
@@ -79,6 +83,7 @@ class AccountDeletionTest {
         var deleted = users.findById(userId).orElseThrow();
         assertThat(deleted.isDeleted()).isTrue();
         assertThat(deleted.getEmail()).doesNotContain("del-cust1");
+        assertThat(favorites.countByUserId(userId)).isZero();
 
         // The same email and phone can sign up again
         call(post("/api/auth/register"), null, """
@@ -103,12 +108,15 @@ class AccountDeletionTest {
                 {"status":"CONFIRMED"}""", 200);
         call(post("/api/bookings/" + bookingId + "/deposit"), customer, """
                 {"method":"WALLET"}""", 200);
+        call(put("/api/favorites/" + shopId), customer, null, 204);
 
         call(post("/api/auth/delete-account"), owner, """
                 {"password":"password123"}""", 204);
 
         assertThat(verifications.findByUserId(ownerId)).isEmpty();
         call(get("/api/shops/" + shopId), null, null, 404);
+        assertThat(call(get("/api/favorites"), customer, null, 200)).isEmpty();
+        assertThat(favorites.findAll()).noneMatch(f -> f.getShop().getId() == shopId);
 
         JsonNode mine = call(get("/api/bookings/mine"), customer, null, 200);
         assertThat(mine.get(0).get("status").asText()).isEqualTo("CANCELLED");
