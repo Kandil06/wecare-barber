@@ -2,6 +2,14 @@
 
 Last updated: 2026-11-05
 
+## Phone layout + return policy (2026-11-05) — DEPLOYED
+- Branch `claude/project-thread-62itfx` (on top of `claude/project-thread-9e6hnr`), tests pass.
+- Moderation tabs wrap instead of running off screen; header name truncates; Explore Date/Within no longer overlap.
+- Pay-at-shop policy (EN/AR): no-show or more than 10 minutes late loses the booking. Deposit policy text
+  (used only if Paymob is switched on): deposit not refunded for late cancel, no-show, or 10+ minutes late.
+- Deployed to wecareworkshop.com. DB backup first: `/opt/wecare/backups/wecare-before-mobile-layout.dump`.
+- Pending: merge the branch into `main` (`git checkout main && git merge claude/project-thread-62itfx && git push`).
+
 ## Git backup (2026-11-05)
 - GitHub: private repo `Kandil06/wecare-barber`. `main` is the last tested version (commit `0af370a`).
 - Today's uncommitted work (moderator role, security fixes, account deletion fix, Paymob, barber sign-up in
