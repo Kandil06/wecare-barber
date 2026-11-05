@@ -207,6 +207,7 @@ public class BookingService {
         b.setStartTime(newStart);
         b.setEndTime(newStart.plusMinutes(duration));
         b.setRescheduleCount(b.getRescheduleCount() + 1);
+        b.setReminderSentAt(null); // remind the customer again for the new time
         notifications.notify(shop.getOwner(), NotificationType.BOOKING_RESCHEDULED, b, null);
         return response(b);
     }

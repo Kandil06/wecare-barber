@@ -8,6 +8,7 @@ import com.wecare.barber.domain.Shop;
 import com.wecare.barber.domain.User;
 import com.wecare.barber.repo.BookingRepository;
 import com.wecare.barber.repo.FavoriteRepository;
+import com.wecare.barber.repo.DeviceTokenRepository;
 import com.wecare.barber.repo.IdDocumentRepository;
 import com.wecare.barber.repo.IdVerificationRepository;
 import com.wecare.barber.repo.NotificationRepository;
@@ -50,11 +51,14 @@ public class AccountDeletionService {
     private final DepositService deposits;
     private final PasswordEncoder encoder;
     private final Clock clock;
+    private final DeviceTokenRepository deviceTokens;
 
     public AccountDeletionService(UserRepository users, BookingRepository bookings, ShopRepository shops,
                                   NotificationRepository notifications, IdVerificationRepository verifications,
                                   IdDocumentRepository documents, DepositService deposits,
-                                  PasswordEncoder encoder, Clock clock, FavoriteRepository favorites) {
+                                  PasswordEncoder encoder, Clock clock, FavoriteRepository favorites,
+                                  DeviceTokenRepository deviceTokens) {
+        this.deviceTokens = deviceTokens;
         this.users = users;
         this.bookings = bookings;
         this.shops = shops;
@@ -108,6 +112,7 @@ public class AccountDeletionService {
         }
 
         notifications.deleteByRecipient(userId);
+        deviceTokens.deleteByUser(userId); // no more pushes to their phones
 
         // Favourites: the user's own, and other people's that point at this owner's (now hidden) shops.
         favorites.deleteByUser(userId);

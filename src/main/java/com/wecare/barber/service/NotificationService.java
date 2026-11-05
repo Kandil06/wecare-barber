@@ -5,9 +5,11 @@ import com.wecare.barber.domain.Notification;
 import com.wecare.barber.domain.NotificationType;
 import com.wecare.barber.domain.User;
 import com.wecare.barber.dto.Dtos.NotificationResponse;
+import com.wecare.barber.push.PushEvent;
 import com.wecare.barber.repo.NotificationRepository;
 import com.wecare.barber.security.AuthUser;
 import com.wecare.barber.web.ApiException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,25 +18,33 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * In-app inbox. The apps poll {@code /api/notifications/unread-count}; phone push (FCM / APNs)
- * can be added in {@link #notify} once the Firebase project exists.
+ * In-app inbox. The apps poll {@code /api/notifications/unread-count}. Every notification is also sent as a phone
+ * push (Firebase Cloud Messaging) after the transaction commits, when push is configured; see
+ * {@link com.wecare.barber.push.PushDispatcher}.
  */
 @Service
 @Transactional
 public class NotificationService {
 
     private final NotificationRepository notifications;
+    private final ApplicationEventPublisher events;
 
-    public NotificationService(NotificationRepository notifications) {
+    public NotificationService(NotificationRepository notifications, ApplicationEventPublisher events) {
         this.notifications = notifications;
+        this.events = events;
     }
 
     public void notify(User recipient, NotificationType type, Booking booking, BigDecimal amount) {
         notifications.save(new Notification(recipient, type, booking, amount));
+        // Shop name and time are read now, while the Hibernate session is open; the push goes after commit.
+        events.publishEvent(new PushEvent(recipient.getId(), type, booking == null ? null : booking.getId(),
+                booking == null ? null : booking.getShop().getName(), booking == null ? null : booking.getStartTime(),
+                amount, null));
     }
 
     public void notify(User recipient, NotificationType type, String note) {
         notifications.save(new Notification(recipient, type, note));
+        events.publishEvent(new PushEvent(recipient.getId(), type, null, null, null, null, note));
     }
 
     @Transactional(readOnly = true)

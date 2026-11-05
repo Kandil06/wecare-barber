@@ -80,6 +80,8 @@ services:
       PAYMOB_INTEGRATION_IDS: ${PAYMOB_INTEGRATION_IDS:-}
       PAYMOB_BASE_URL: ${PAYMOB_BASE_URL:-https://accept.paymob.com}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://${DOMAIN}}
+      # Phone push (Firebase). Off until FIREBASE_SERVICE_ACCOUNT_JSON (base64 of the service-account JSON) is in deploy/.env.
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
       # The app sits behind Caddy, so trust its X-Forwarded-* headers (real https URL and client IP).
       SERVER_FORWARD_HEADERS_STRATEGY: native
       # Use at most 60% of the container's memory for Java, so the server never runs out.

@@ -17,5 +17,7 @@ public enum NotificationType {
     /** To the owner: ID rejected; the reason is in the note. */
     VERIFICATION_REJECTED,
     /** To the owner: the customer moved their booking to a new time. */
-    BOOKING_RESCHEDULED
+    BOOKING_RESCHEDULED,
+    /** To the customer: a confirmed appointment starts in about 2 hours (BookingReminderJob). */
+    BOOKING_REMINDER
 }

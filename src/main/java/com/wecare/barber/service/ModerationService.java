@@ -3,6 +3,7 @@ package com.wecare.barber.service;
 import com.wecare.barber.domain.Role;
 import com.wecare.barber.domain.User;
 import com.wecare.barber.dto.Dtos.AccountResponse;
+import com.wecare.barber.repo.DeviceTokenRepository;
 import com.wecare.barber.repo.UserRepository;
 import com.wecare.barber.security.AuthUser;
 import com.wecare.barber.web.ApiException;
@@ -25,9 +26,12 @@ public class ModerationService {
     private final UserRepository users;
     private final TwoFactorService twoFactor;
     private final Clock clock;
+    private final DeviceTokenRepository deviceTokens;
 
-    public ModerationService(UserRepository users, TwoFactorService twoFactor, Clock clock) {
+    public ModerationService(UserRepository users, TwoFactorService twoFactor, Clock clock,
+                             DeviceTokenRepository deviceTokens) {
         this.users = users;
+        this.deviceTokens = deviceTokens;
         this.twoFactor = twoFactor;
         this.clock = clock;
     }
@@ -58,6 +62,7 @@ public class ModerationService {
         user.ban(Instant.now(clock), reason.trim());
         user.bumpTokenVersion();
         twoFactor.forgetUser(user.getId());
+        deviceTokens.deleteByUser(user.getId()); // a banned account's phones stop getting pushes
         return AccountResponse.of(user);
     }
 
