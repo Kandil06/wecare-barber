@@ -251,3 +251,41 @@ html[lang="ar"] .brand small { font-family: "Cairo", sans-serif; letter-spacing:
 .id-doc { width: 100%; }
 .id-doc img { width: 100%; border-radius: 14px; border: 1px solid var(--sand); }
 input[type="file"] { padding: 10px 14px; border-radius: 18px; }
+
+/* ---------- Small screens: nothing may run off the edge or overlap ---------- */
+html, body { overflow-x: hidden; }
+
+/* Header: the name/role block shrinks and truncates instead of pushing the header wider */
+.top .inner { min-width: 0; }
+.top .brand { flex: none; }
+.top-actions { min-width: 0; flex-shrink: 1; }
+.top .who { min-width: 0; max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .who span { white-space: nowrap; }
+
+/* Tab bars: wrap onto a second row when the tabs don't fit, never widen the page */
+.tabs { max-width: 100%; flex-wrap: wrap; gap: 2px; border-radius: 24px; }
+.chips::-webkit-scrollbar, .carousel::-webkit-scrollbar { display: none; }
+.tabs button { flex: 1 1 auto; white-space: nowrap; padding: 10px 14px; }
+
+/* Two-column form rows: columns can shrink below their content (iOS date inputs are wide) */
+.grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.grid2 > * { min-width: 0; }
+input, select, textarea { max-width: 100%; min-width: 0; }
+input[type="date"], input[type="time"] {
+  -webkit-appearance: none; appearance: none; display: block;
+  min-height: 48px; line-height: 1.2; text-align: start;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: start; margin: 0; }
+
+/* Bottom nav labels shrink on narrow phones */
+.nav a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 400px) {
+  .top .brand { font-size: 1.2rem; }
+  .top .brand small { letter-spacing: .2em; }
+  .top-actions { gap: 6px; }
+  .tabs button { font-size: .85rem; padding: 9px 12px; }
+  .nav a { font-size: .66rem; letter-spacing: .06em; }
+  .grid2 { gap: 8px; }
+  input, select { padding-inline: 14px; }
+}

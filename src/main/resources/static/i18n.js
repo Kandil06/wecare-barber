@@ -57,7 +57,7 @@ const I18N = {
     n_REVIEW_REQUEST: "How was your visit to {shop}? Tap to rate it.",
 
     policyTitle: "Return policy",
-    policy: "After the barber confirms your booking you pay a {percent}% deposit. Cancel at least {hours} hours before your appointment and you get it back in full. If you cancel less than {hours} hours before, or don't show up, there is no refund. If the shop cancels, your deposit is always refunded.",
+    policy: "After the barber confirms your booking you pay a {percent}% deposit. Cancel at least {hours} hours before your appointment and you get it back in full. Otherwise the deposit is not refunded: that includes cancelling less than {hours} hours before, not showing up, or arriving more than 10 minutes after your appointment time. If the shop cancels, your deposit is always refunded.",
     policyPayAtShop: "No payment in the app: you pay the full price at the shop. Please cancel at least {hours} hours before your appointment if you can't make it.",
 
     signedIn: "Signed in", logout: "Log out", theme: "Theme", language: "Language",
@@ -193,7 +193,7 @@ const I18N = {
     n_REVIEW_REQUEST: "كيف كانت زيارتك إلى {shop}؟ اضغط لتقييمها.",
 
     policyTitle: "سياسة الاسترداد",
-    policy: "بعد أن يؤكد الحلاق حجزك تدفع عربونًا بنسبة {percent}%. إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل يُرد لك العربون كاملًا. أما الإلغاء قبل الموعد بأقل من {hours} ساعات أو عدم الحضور فلا يُرد فيه العربون. وإذا ألغى المحل الحجز يُرد لك العربون دائمًا.",
+    policy: "بعد أن يؤكد الحلاق حجزك تدفع عربونًا بنسبة {percent}%. إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل يُرد لك العربون كاملًا. وفي غير ذلك لا يُرد العربون، ويشمل ذلك الإلغاء قبل الموعد بأقل من {hours} ساعات، أو عدم الحضور، أو الوصول بعد موعدك بأكثر من 10 دقائق. وإذا ألغى المحل الحجز يُرد لك العربون دائمًا.",
     policyPayAtShop: "لا يوجد دفع داخل التطبيق: تدفع السعر كاملًا في المحل. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور.",
 
     signedIn: "تم تسجيل الدخول", logout: "تسجيل الخروج", theme: "الألوان", language: "اللغة",
