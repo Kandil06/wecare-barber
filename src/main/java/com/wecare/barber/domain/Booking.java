@@ -73,6 +73,9 @@ public class Booking {
     @Column(length = 64, unique = true)
     private String paymentCheckoutRef;
 
+    /** When the "appointment soon" reminder went out; null = not yet. Nullable so the live schema update works. */
+    private Instant reminderSentAt;
+
     @OneToOne(mappedBy = "booking", fetch = FetchType.LAZY)
     private Review review;
 
@@ -122,6 +125,8 @@ public class Booking {
     public void setDepositPaidAt(Instant depositPaidAt) { this.depositPaidAt = depositPaidAt; }
     public String getPaymentCheckoutRef() { return paymentCheckoutRef; }
     public void setPaymentCheckoutRef(String paymentCheckoutRef) { this.paymentCheckoutRef = paymentCheckoutRef; }
+    public Instant getReminderSentAt() { return reminderSentAt; }
+    public void setReminderSentAt(Instant reminderSentAt) { this.reminderSentAt = reminderSentAt; }
     public Review getReview() { return review; }
     public Instant getCreatedAt() { return createdAt; }
 }

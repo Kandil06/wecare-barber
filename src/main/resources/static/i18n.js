@@ -55,6 +55,7 @@ const I18N = {
     n_BOOKING_CANCELLED_BY_SHOP_refund: "{shop} cancelled your booking on {when}. Your {amount} deposit will be refunded.",
     n_DEPOSIT_REFUNDED: "Your {amount} deposit for {shop} has been refunded.",
     n_REVIEW_REQUEST: "How was your visit to {shop}? Tap to rate it.",
+    n_BOOKING_REMINDER: "Reminder: your appointment at {shop} is on {when}.",
 
     policyTitle: "Return policy",
     policy: "After the barber confirms your booking you pay a {percent}% deposit. Cancel at least {hours} hours before your appointment and you get it back in full. Otherwise the deposit is not refunded: that includes cancelling less than {hours} hours before, not showing up, or arriving more than 10 minutes after your appointment time. If the shop cancels, your deposit is always refunded.",
@@ -191,6 +192,7 @@ const I18N = {
     n_BOOKING_CANCELLED_BY_SHOP_refund: "ألغى {shop} حجزك يوم {when}. سيتم رد العربون {amount}.",
     n_DEPOSIT_REFUNDED: "تم رد العربون {amount} الخاص بحجزك في {shop}.",
     n_REVIEW_REQUEST: "كيف كانت زيارتك إلى {shop}؟ اضغط لتقييمها.",
+    n_BOOKING_REMINDER: "تذكير: موعدك في {shop} يوم {when}.",
 
     policyTitle: "سياسة الاسترداد",
     policy: "بعد أن يؤكد الحلاق حجزك تدفع عربونًا بنسبة {percent}%. إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل يُرد لك العربون كاملًا. وفي غير ذلك لا يُرد العربون، ويشمل ذلك الإلغاء قبل الموعد بأقل من {hours} ساعات، أو عدم الحضور، أو الوصول بعد موعدك بأكثر من 10 دقائق. وإذا ألغى المحل الحجز يُرد لك العربون دائمًا.",

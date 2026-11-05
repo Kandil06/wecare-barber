@@ -46,6 +46,7 @@ function setLanguage(lang) {
   state.lang = lang;
   store.set("lang", lang);
   applyLanguage();
+  nativePush.send(); // pushes follow the app's language
   route();
 }
 
@@ -99,8 +100,10 @@ function setSession(auth) {
   state.token = auth.token; state.user = auth.user;
   store.set("token", auth.token); store.set("user", auth.user);
   renderChrome();
+  nativePush.sync();
 }
 function logout() {
+  nativePush.unregister(state.token); // this phone stops getting the leaving account's pushes
   state.token = null; state.user = null;
   store.del("token"); store.del("user");
   renderChrome();
@@ -567,6 +570,14 @@ function notificationText(n) {
   return t(key, vars);
 }
 
+/** The screen a notification opens, from the inbox or from a tapped phone push. */
+function notificationTarget(type, bookingId) {
+  return type === "DEPOSIT_DUE" && bookingId ? "#/pay/" + bookingId
+    : type === "VERIFICATION_SUBMITTED" ? "#/admin"
+    : type.startsWith("VERIFICATION_") ? "#/owner"
+    : bookingId ? "#/bookings" : "#/notifications";
+}
+
 async function viewNotifications() {
   if (!state.token) { return needLogin(t("loginWhy")); }
   $view.innerHTML = `<div class="row between"><h2>${t("notifications")}</h2><button class="btn small ghost" id="read-all">${t("markAllRead")}</button></div>
@@ -587,10 +598,7 @@ async function viewNotifications() {
     document.querySelectorAll("[data-note]").forEach(el => el.onclick = async () => {
       try { await api(`/api/notifications/${el.dataset.note}/read`, { method: "POST" }); } catch { /* still navigate */ }
       if (el.dataset.booking) sessionStorage.setItem("focus-booking", el.dataset.booking);
-      const type = el.dataset.type;
-      location.hash = type === "DEPOSIT_DUE" ? "#/pay/" + el.dataset.booking
-        : type === "VERIFICATION_SUBMITTED" ? "#/admin"
-        : type.startsWith("VERIFICATION_") ? "#/owner" : "#/bookings";
+      location.hash = notificationTarget(el.dataset.type, el.dataset.booking);
     });
   } catch (e) { document.getElementById("notes").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   refreshBadge();
@@ -1418,6 +1426,57 @@ function shopForm(shop) {
 // On the web: a "featured shop" house ad in the same spot.
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
+// ---------- Phone push ----------
+// Firebase Cloud Messaging through @capacitor/push-notifications. Only inside the iOS / Android app and only when
+// the plugin is installed; on the web every call below does nothing.
+const nativePush = {
+  token: store.get("push-token"),
+  listening: false,
+  plugin() { return isNative() ? window.Capacitor?.Plugins?.PushNotifications : null; },
+
+  /** Listeners go on at startup, so the tap that opened the app isn't missed. */
+  listen() {
+    const P = this.plugin();
+    if (!P || this.listening) return;
+    this.listening = true;
+    P.addListener("registration", ({ value }) => { this.token = value; store.set("push-token", value); this.send(); });
+    P.addListener("registrationError", e => console.warn("Push registration failed", e));
+    P.addListener("pushNotificationActionPerformed", ({ notification }) => {
+      const d = notification?.data || {};
+      if (d.bookingId) sessionStorage.setItem("focus-booking", d.bookingId);
+      location.hash = d.type ? notificationTarget(d.type, d.bookingId) : "#/notifications";
+    });
+  },
+
+  /** After login and on each start while logged in: ask for permission once, then register (fires "registration"). */
+  async sync() {
+    const P = this.plugin();
+    if (!P || !state.token) return;
+    this.listen();
+    try {
+      let { receive } = await P.checkPermissions();
+      if (receive === "prompt" || receive === "prompt-with-rationale") ({ receive } = await P.requestPermissions());
+      if (receive === "granted") await P.register();
+    } catch (e) { console.warn("Push setup failed", e); }
+  },
+
+  async send() {
+    if (!this.plugin() || !this.token || !state.token) return;
+    try {
+      await api("/api/push/devices", { method: "POST",
+        body: { token: this.token, platform: window.Capacitor.getPlatform(), language: state.lang } });
+    } catch { /* offline: sent again on the next start */ }
+  },
+
+  /** On logout, with the leaving account's login token (state is cleared right after). */
+  unregister(authToken) {
+    if (!this.plugin() || !this.token || !authToken) return;
+    fetch((window.WECARE_API_BASE || "") + "/api/push/devices", { method: "DELETE",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + authToken },
+      body: JSON.stringify({ token: this.token }) }).catch(() => { /* offline */ });
+  },
+};
+
 const nativeAds = {
   cfg: null,
   ready: false,
@@ -1517,6 +1576,7 @@ let lastRefresh = 0;
       if (auth && auth.token) setSession(auth);
     } catch { /* offline or logged out — carry on */ }
   });
+  nativePush.listen();
   window.addEventListener("hashchange", route);
   setInterval(refreshBadge, 60000);
   loadAd();

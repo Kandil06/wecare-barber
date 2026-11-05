@@ -59,6 +59,7 @@ app:
     country: EG
     currency: EGP
     currency-label: "EGP"        # the web app shows "ج.م" when the language is Arabic
+    currency-label-ar: "ج.م"     # used in Arabic phone push texts
     phone-prefix: "+20"
     time-zone: Africa/Cairo
     default-city: Cairo
@@ -117,6 +118,20 @@ app:
       hmac-secret: ${PAYMOB_HMAC_SECRET:}
       # Payment integration ids (card, wallet, Apple Pay...), comma-separated.
       integration-ids: ${PAYMOB_INTEGRATION_IDS:}
+  push:
+    # Phone push notifications (Firebase Cloud Messaging HTTP v1). OFF until one of these is set; the server then
+    # logs "push off" once at startup and the in-app inbox works as before. Never write the key in this file.
+    #   FIREBASE_SERVICE_ACCOUNT_JSON  the whole service-account JSON (Firebase console > Project settings >
+    #                                  Service accounts > Generate new private key), or that JSON base64-encoded
+    #                                  (easier in a one-line .env file: base64 -w0 key.json)
+    #   FIREBASE_SERVICE_ACCOUNT_FILE  or a path to the JSON file, readable by the app
+    firebase:
+      service-account-json: ${FIREBASE_SERVICE_ACCOUNT_JSON:}
+      service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
+  reminders:
+    # "Your appointment is soon" for CONFIRMED bookings, once per booking (BookingReminderJob).
+    lead: PT2H
+    interval: PT10M
   ads:
     enabled: true
     # Defaults are Google's public TEST ad unit IDs. In production set the ADMOB_* environment variables.
@@ -165,6 +180,9 @@ spring:
 app:
   # Every test request comes from one address, so the per-IP limits are off; RateLimitTest turns them on.
   rate-limit:
+    enabled: false
+  # No background jobs in tests (booking reminders); tests call them directly.
+  scheduling:
     enabled: false
   two-factor:
     # Off by default so the existing tests can log in with just a password;

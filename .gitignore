@@ -14,6 +14,9 @@ wecare-secrets.bat
 *.p12
 *.pem
 keystore.properties
+# Firebase service-account keys (the server's push key). The apps' google-services.json is not secret.
+*firebase-adminsdk*.json
+service-account*.json
 local.properties
 
 # Editor and OS files

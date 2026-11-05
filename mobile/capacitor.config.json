@@ -15,6 +15,9 @@
       "launchShowDuration": 1200,
       "backgroundColor": "#EEE4DA",
       "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
     }
   }
 }

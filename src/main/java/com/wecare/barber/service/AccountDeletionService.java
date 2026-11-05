@@ -7,6 +7,7 @@ import com.wecare.barber.domain.Role;
 import com.wecare.barber.domain.Shop;
 import com.wecare.barber.domain.User;
 import com.wecare.barber.repo.BookingRepository;
+import com.wecare.barber.repo.DeviceTokenRepository;
 import com.wecare.barber.repo.IdDocumentRepository;
 import com.wecare.barber.repo.IdVerificationRepository;
 import com.wecare.barber.repo.NotificationRepository;
@@ -48,11 +49,13 @@ public class AccountDeletionService {
     private final DepositService deposits;
     private final PasswordEncoder encoder;
     private final Clock clock;
+    private final DeviceTokenRepository deviceTokens;
 
     public AccountDeletionService(UserRepository users, BookingRepository bookings, ShopRepository shops,
                                   NotificationRepository notifications, IdVerificationRepository verifications,
                                   IdDocumentRepository documents, DepositService deposits,
-                                  PasswordEncoder encoder, Clock clock) {
+                                  PasswordEncoder encoder, Clock clock, DeviceTokenRepository deviceTokens) {
+        this.deviceTokens = deviceTokens;
         this.users = users;
         this.bookings = bookings;
         this.shops = shops;
@@ -105,6 +108,7 @@ public class AccountDeletionService {
         }
 
         notifications.deleteByRecipient(userId);
+        deviceTokens.deleteByUser(userId); // no more pushes to their phones
 
         String tag = "deleted-" + userId;
         user.setEmail(tag + "@deleted.invalid");
