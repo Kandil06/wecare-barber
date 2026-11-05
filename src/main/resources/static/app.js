@@ -1,7 +1,7 @@
 // We Care — mobile web client for the booking API.
 // Market defaults (Egypt); replaced at startup by /api/config/app.
 let REGION = { currency: "EGP", currencyLabel: "EGP", phonePrefix: "+20", defaultCity: "Cairo", defaultLat: 30.0444, defaultLng: 31.2357,
-  freeCancellationHours: 3, depositPercent: 20, paymentsEnabled: false, showDemoAccounts: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
+  freeCancellationHours: 3, depositPercent: 20, depositMin: 20, depositMax: 75, depositFromTotal: 60, paymentsEnabled: false, showDemoAccounts: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const PACKAGES = ["MEN_PACKAGE", "WOMEN_PACKAGE"];
 
@@ -71,7 +71,8 @@ function ratingBadge(avg, count) {
   return `<span class="rating">★ ${avg.toFixed(1)} <span class="muted">(${count})</span></span>`;
 }
 const policyText = () => t(REGION.paymentsEnabled ? "policy" : "policyPayAtShop",
-  { percent: REGION.depositPercent, hours: REGION.freeCancellationHours });
+  { percent: REGION.depositPercent, hours: REGION.freeCancellationHours,
+    min: money(REGION.depositMin), max: money(REGION.depositMax), from: money(REGION.depositFromTotal) });
 
 function toast(msg, err = false) {
   const el = document.createElement("div");
@@ -522,7 +523,7 @@ async function viewPay(id) {
     <h2>${t("payTitle")}</h2>
     <div class="card burgundy">
       <div class="muted">${t("payFor", { shop: esc(b.shopName), when: dateTime(b.startTime) })}</div>
-      <div class="eyebrow" style="margin-top:12px;color:var(--sand)">${t("payAmount", { percent: REGION.depositPercent, total: money(b.totalPrice) })}</div>
+      <div class="eyebrow" style="margin-top:12px;color:var(--sand)">${t("payAmount", { total: money(b.totalPrice) })}</div>
       <div class="price" style="font-size:2rem;color:var(--creme)">${money(b.depositAmount)}</div>
     </div>
     ${REGION.paymentsEnabled ? `
@@ -632,7 +633,7 @@ function viewAccount() {
       <div class="card sand"><p style="margin:0">${policyText()}</p></div>
       <h2>${t("legalTitle")}</h2>
       <div class="card">
-        <a href="privacy.html">${t("privacyLink")}</a> · <a href="support.html">${t("supportLink")}</a>
+        <a href="terms.html">${t("termsLink")}</a> · <a href="privacy.html">${t("privacyLink")}</a> · <a href="support.html">${t("supportLink")}</a>
       </div>
       <h2>${t("deleteTitle")}</h2>
       <div class="card">
@@ -705,6 +706,7 @@ function viewAccount() {
             <div class="muted" style="margin-top:6px;color:var(--burgundy)">${t("idPrivacy")}</div>
           </div>` : ""}
         <button class="btn block" id="a-go">${mode === "login" ? t("login") : t("createAccount")}</button>
+        ${mode === "register" ? `<p class="muted" style="font-size:.85rem;margin:8px 0 0">${t("agreeTerms", { terms: `<a href="terms.html">${t("termsLink")}</a>`, privacy: `<a href="privacy.html">${t("privacyLink")}</a>` })}</p>` : ""}
         ${mode === "login" ? `<p style="text-align:center;margin-top:14px"><a href="#" id="a-forgot">${esc(t("forgotPassword"))}</a></p>` : ""}
       </div>
       ${REGION.showDemoAccounts ? `<div class="card sand">
@@ -712,7 +714,7 @@ function viewAccount() {
         <div class="muted" style="margin-top:6px" dir="ltr">${t("demoHint")}</div>
       </div>` : ""}
       ${languagePicker()}
-      <p class="muted" style="text-align:center;margin-top:16px"><a href="privacy.html">${t("privacyLink")}</a> · <a href="support.html">${t("supportLink")}</a></p>`;
+      <p class="muted" style="text-align:center;margin-top:16px"><a href="terms.html">${t("termsLink")}</a> · <a href="privacy.html">${t("privacyLink")}</a> · <a href="support.html">${t("supportLink")}</a></p>`;
     document.querySelectorAll(".tabs:not(#langs) button").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     bindLanguagePicker();
     let role = "CUSTOMER";

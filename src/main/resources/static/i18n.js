@@ -44,7 +44,7 @@ const I18N = {
     dep_PAID: "Deposit paid: {amount}", dep_REFUNDED: "Deposit refunded: {amount}",
     dep_FORFEITED: "Deposit not refunded: {amount}", dep_VOID: "",
 
-    payTitle: "Pay your deposit", payFor: "{shop} · {when}", payAmount: "Deposit ({percent}% of {total})",
+    payTitle: "Pay your deposit", payFor: "{shop} · {when}", payAmount: "Deposit for your {total} booking",
     payWith: "Pay with", pm_APPLE_PAY: "Apple Pay", pm_VISA: "Visa / card", pm_WALLET: "Mobile wallet",
     payDemo: "Demo mode: no money is charged.", payRedirect: "Opening the secure payment page…", paymentsOff: "Online payment isn't available yet. Please pay at the shop.",
     paid: "Deposit paid ✓", nothingToPay: "There is nothing to pay for this booking.",
@@ -57,7 +57,7 @@ const I18N = {
     n_REVIEW_REQUEST: "How was your visit to {shop}? Tap to rate it.",
 
     policyTitle: "Return policy",
-    policy: "After the barber confirms your booking you pay a {percent}% deposit. Cancel at least {hours} hours before your appointment and you get it back in full. Otherwise the deposit is not refunded: that includes cancelling less than {hours} hours before, not showing up, or arriving more than 10 minutes after your appointment time. If the shop cancels, your deposit is always refunded.",
+    policy: "After the barber confirms your booking you pay a deposit of {percent}% of the price, at least {min} and at most {max} (bookings under {from} have no deposit). Cancel at least {hours} hours before your appointment and you get it back in full. Otherwise the deposit is not refunded: that includes cancelling less than {hours} hours before, not showing up, or arriving more than 10 minutes after your appointment time. If the shop cancels, your deposit is always refunded.",
     policyPayAtShop: "No payment in the app: you pay the full price at the shop. Please cancel at least {hours} hours before your appointment if you can't make it. If you don't show up, or arrive more than 10 minutes late, you lose the booking.",
 
     signedIn: "Signed in", logout: "Log out", theme: "Theme", language: "Language",
@@ -123,7 +123,7 @@ const I18N = {
     roleChanged: "Role updated", joined: "Joined",
     changePassword: "Change password", currentPassword: "Current password", newPassword: "New password",
     passwordChanged: "Password changed",
-    legalTitle: "Privacy", privacyLink: "Privacy policy", supportLink: "Help & support",
+    legalTitle: "Privacy", termsLink: "Terms and conditions", agreeTerms: "By creating an account you agree to the {terms} and the {privacy}.", privacyLink: "Privacy policy", supportLink: "Help & support",
     deleteTitle: "Delete account",
     deleteInfo: "This permanently erases your name, email, phone, password and notifications. If you own a shop, your ID photos are deleted and your shops are hidden. Open bookings are cancelled using the return policy. This can't be undone.",
     deleteOwnerInfo: "Your shops will be hidden and their customers' open bookings cancelled and refunded.",
@@ -180,7 +180,7 @@ const I18N = {
     dep_PAID: "تم دفع العربون: {amount}", dep_REFUNDED: "تم رد العربون: {amount}",
     dep_FORFEITED: "العربون غير مسترد: {amount}", dep_VOID: "",
 
-    payTitle: "ادفع العربون", payFor: "{shop} · {when}", payAmount: "العربون ({percent}% من {total})",
+    payTitle: "ادفع العربون", payFor: "{shop} · {when}", payAmount: "عربون حجزك بقيمة {total}",
     payWith: "ادفع باستخدام", pm_APPLE_PAY: "Apple Pay", pm_VISA: "فيزا / بطاقة بنكية", pm_WALLET: "محفظة إلكترونية",
     payDemo: "وضع تجريبي: لن يتم خصم أي مبلغ.", payRedirect: "جارٍ فتح صفحة الدفع الآمنة…", paymentsOff: "الدفع الإلكتروني غير متاح حاليًا. يُرجى الدفع في المحل.",
     paid: "تم دفع العربون ✓", nothingToPay: "لا يوجد مبلغ مطلوب لهذا الحجز.",
@@ -193,7 +193,7 @@ const I18N = {
     n_REVIEW_REQUEST: "كيف كانت زيارتك إلى {shop}؟ اضغط لتقييمها.",
 
     policyTitle: "سياسة الاسترداد",
-    policy: "بعد أن يؤكد الحلاق حجزك تدفع عربونًا بنسبة {percent}%. إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل يُرد لك العربون كاملًا. وفي غير ذلك لا يُرد العربون، ويشمل ذلك الإلغاء قبل الموعد بأقل من {hours} ساعات، أو عدم الحضور، أو الوصول بعد موعدك بأكثر من 10 دقائق. وإذا ألغى المحل الحجز يُرد لك العربون دائمًا.",
+    policy: "بعد أن يؤكد الحلاق حجزك تدفع عربونًا بنسبة {percent}% من السعر، بحد أدنى {min} وحد أقصى {max} (الحجوزات الأقل من {from} بدون عربون). إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل يُرد لك العربون كاملًا. وفي غير ذلك لا يُرد العربون، ويشمل ذلك الإلغاء قبل الموعد بأقل من {hours} ساعات، أو عدم الحضور، أو الوصول بعد موعدك بأكثر من 10 دقائق. وإذا ألغى المحل الحجز يُرد لك العربون دائمًا.",
     policyPayAtShop: "لا يوجد دفع داخل التطبيق: تدفع السعر كاملًا في المحل. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور. وإذا لم تحضر، أو وصلت بعد موعدك بأكثر من 10 دقائق، يُلغى حجزك.",
 
     signedIn: "تم تسجيل الدخول", logout: "تسجيل الخروج", theme: "الألوان", language: "اللغة",
@@ -259,7 +259,7 @@ const I18N = {
     roleChanged: "تم تحديث الدور", joined: "تاريخ الانضمام",
     changePassword: "تغيير كلمة المرور", currentPassword: "كلمة المرور الحالية", newPassword: "كلمة المرور الجديدة",
     passwordChanged: "تم تغيير كلمة المرور",
-    legalTitle: "الخصوصية", privacyLink: "سياسة الخصوصية", supportLink: "المساعدة والدعم",
+    legalTitle: "الخصوصية", termsLink: "الشروط والأحكام", agreeTerms: "بإنشاء حساب فأنت توافق على {terms} و{privacy}.", privacyLink: "سياسة الخصوصية", supportLink: "المساعدة والدعم",
     deleteTitle: "حذف الحساب",
     deleteInfo: "سيتم حذف اسمك وبريدك الإلكتروني ورقم هاتفك وكلمة المرور والإشعارات نهائيًا. إذا كنت صاحب محل، تُحذف صور بطاقتك ويتم إخفاء محلاتك. تُلغى الحجوزات المفتوحة حسب سياسة الاسترداد. لا يمكن التراجع عن ذلك.",
     deleteOwnerInfo: "سيتم إخفاء محلاتك وإلغاء الحجوزات المفتوحة لعملائها واسترداد عرابينهم.",

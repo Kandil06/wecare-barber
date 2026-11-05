@@ -97,6 +97,11 @@ app:
     free-cancellation-hours: 3
     # Deposit the customer pays after the barber confirms, as a percentage of the booking total.
     deposit-percent: 20
+    # ...but never less than deposit-min or more than deposit-max EGP (60 EGP -> 20, 200 -> 40, 375+ -> 75).
+    deposit-min: 20
+    deposit-max: 75
+    # Bookings under this total have no deposit and are paid in full at the shop.
+    deposit-from-total: 60
   jwt:
     # Override in production with a long random value: APP_JWT_SECRET
     secret: ${APP_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}

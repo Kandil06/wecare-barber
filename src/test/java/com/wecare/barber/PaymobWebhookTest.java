@@ -84,7 +84,7 @@ class PaymobWebhookTest {
         JsonNode started = call(post("/api/bookings/" + bookingId + "/deposit"), customer, """
                 {"method":"VISA"}""", 200);
         assertThat(started.get("depositStatus").asText()).isEqualTo("DUE");
-        assertThat(started.get("depositAmount").decimalValue()).isEqualByComparingTo("100");
+        assertThat(started.get("depositAmount").decimalValue()).isEqualByComparingTo("75");
         String ref = bookings.findById(bookingId).orElseThrow().getPaymentCheckoutRef();
         assertThat(ref).matches("WC-" + bookingId + "-[0-9a-f]{24}");
         assertThat(started.get("checkoutUrl").asText()).endsWith("clientSecret=cs-" + ref);
@@ -92,17 +92,17 @@ class PaymobWebhookTest {
         // Return page before the webhook: still confirming, nothing trusted from the query string
         assertThat(page("/payments/paymob/return?ref=" + ref + "&success=true")).contains("جارٍ تأكيد الدفع");
 
-        Map<String, Object> obj = transaction(ref, 10000, true, 555001);
+        Map<String, Object> obj = transaction(ref, 7500, true, 555001);
 
         // Bad and missing HMAC: 401, nothing changes
         webhook(obj, "deadbeef", 401);
         webhook(obj, null, 401);
-        Map<String, Object> tampered = transaction(ref, 10000, true, 555001);
+        Map<String, Object> tampered = transaction(ref, 7500, true, 555001);
         webhook(tampered, PaymobHmac.sign(transaction(ref, 1, true, 555001), SECRET), 401);
         assertThat(bookings.findById(bookingId).orElseThrow().getDepositStatus().name()).isEqualTo("DUE");
 
         // Failed payment with valid HMAC: acknowledged, still due
-        Map<String, Object> failed = transaction(ref, 10000, false, 555000);
+        Map<String, Object> failed = transaction(ref, 7500, false, 555000);
         webhook(failed, PaymobHmac.sign(failed, SECRET), 200);
         assertThat(bookings.findById(bookingId).orElseThrow().getDepositStatus().name()).isEqualTo("DUE");
         assertThat(page("/payments/paymob/return?ref=" + ref + "&success=false")).contains("لم تتم عملية الدفع");
@@ -132,7 +132,7 @@ class PaymobWebhookTest {
 
         // Customer cancels early: refund goes to Paymob with the transaction id
         call(post("/api/bookings/" + bookingId + "/cancel"), customer, null, 200);
-        assertThat(fake.refunds).containsExactly("555001:100.00");
+        assertThat(fake.refunds).containsExactly("555001:75.00");
     }
 
     @Test
