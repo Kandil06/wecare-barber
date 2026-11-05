@@ -78,6 +78,9 @@ public class Booking {
 
     private Instant createdAt = Instant.now();
 
+    /** How many times the customer moved this booking; null on rows created before the column existed. */
+    private Integer rescheduleCount;
+
     protected Booking() {
     }
 
@@ -124,4 +127,6 @@ public class Booking {
     public void setPaymentCheckoutRef(String paymentCheckoutRef) { this.paymentCheckoutRef = paymentCheckoutRef; }
     public Review getReview() { return review; }
     public Instant getCreatedAt() { return createdAt; }
+    public int getRescheduleCount() { return rescheduleCount == null ? 0 : rescheduleCount; }
+    public void setRescheduleCount(int rescheduleCount) { this.rescheduleCount = rescheduleCount; }
 }

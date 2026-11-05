@@ -37,6 +37,13 @@ public class BookingController {
         return bookings.cancel(me, bookingId);
     }
 
+    /** Move the booking to another free time (max twice, only inside the free-cancellation window). */
+    @PostMapping("/{bookingId}/reschedule")
+    public BookingResponse reschedule(@AuthenticationPrincipal AuthUser me, @PathVariable Long bookingId,
+                                      @Valid @RequestBody RescheduleBookingRequest req) {
+        return bookings.reschedule(me, bookingId, req.startTime());
+    }
+
     /** Pay the deposit after the barber confirms. method = APPLE_PAY | VISA | WALLET */
     @PostMapping("/{bookingId}/deposit")
     public BookingResponse payDeposit(@AuthenticationPrincipal AuthUser me, @PathVariable Long bookingId,

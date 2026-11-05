@@ -15,5 +15,7 @@ public enum NotificationType {
     /** To the owner: ID approved, shops are now visible. */
     VERIFICATION_APPROVED,
     /** To the owner: ID rejected; the reason is in the note. */
-    VERIFICATION_REJECTED
+    VERIFICATION_REJECTED,
+    /** To the owner: the customer moved their booking to a new time. */
+    BOOKING_RESCHEDULED
 }

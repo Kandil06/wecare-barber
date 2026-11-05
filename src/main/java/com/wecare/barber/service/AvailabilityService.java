@@ -34,6 +34,12 @@ public class AvailabilityService {
 
     @Transactional(readOnly = true)
     public List<Slot> freeSlots(Shop shop, LocalDate date, int durationMinutes) {
+        return freeSlots(shop, date, durationMinutes, null);
+    }
+
+    /** Same as {@link #freeSlots(Shop, LocalDate, int)}, but the booking {@code ignoreBookingId} doesn't count as taken. */
+    @Transactional(readOnly = true)
+    public List<Slot> freeSlots(Shop shop, LocalDate date, int durationMinutes, Long ignoreBookingId) {
         if (durationMinutes <= 0) {
             return List.of();
         }
@@ -47,7 +53,9 @@ public class AvailabilityService {
         LocalDateTime dayOpen = date.atTime(wh.getOpenTime());
         LocalDateTime dayClose = date.atTime(wh.getCloseTime());
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneId.of(shop.getTimeZone())));
-        List<Booking> taken = bookings.findOverlapping(shop.getId(), dayOpen, dayClose, BLOCKING);
+        List<Booking> taken = bookings.findOverlapping(shop.getId(), dayOpen, dayClose, BLOCKING).stream()
+                .filter(b -> ignoreBookingId == null || !ignoreBookingId.equals(b.getId()))
+                .toList();
 
         int step = Math.max(5, shop.getSlotIntervalMinutes());
         List<Slot> result = new ArrayList<>();
@@ -68,6 +76,12 @@ public class AvailabilityService {
 
     public boolean isFree(Shop shop, LocalDateTime start, int durationMinutes) {
         return freeSlots(shop, start.toLocalDate(), durationMinutes).stream()
+                .anyMatch(s -> s.start().equals(start));
+    }
+
+    /** Is {@code start} free if the booking {@code ignoreBookingId} were moved out of the way (reschedule). */
+    public boolean isFreeIgnoring(Shop shop, LocalDateTime start, int durationMinutes, Long ignoreBookingId) {
+        return freeSlots(shop, start.toLocalDate(), durationMinutes, ignoreBookingId).stream()
                 .anyMatch(s -> s.start().equals(start));
     }
 
