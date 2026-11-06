@@ -51,6 +51,9 @@ public class AdminController {
     @Transactional
     public ShopResponse setFeatured(@PathVariable Long shopId, @RequestParam boolean value) {
         var shop = shops.findById(shopId).orElseThrow(() -> ApiException.notFound("Shop"));
+        if (value && shop.getHiddenAt() != null) {
+            throw ApiException.badRequest("This shop is hidden. Unhide it before featuring it");
+        }
         shop.setFeatured(value);
         return ShopResponse.of(shop, true);
     }

@@ -23,5 +23,7 @@ public enum NotificationType {
     /** To the customer: the barber confirmed a booking that has no booking fee to pay online. */
     BOOKING_CONFIRMED,
     /** To the shop owner: a customer booked a new appointment (waiting for the barber to confirm). */
-    NEW_BOOKING
+    NEW_BOOKING,
+    /** To the customer: the barber didn't confirm in time, so the booking was cancelled (BookingLifecycleJob). */
+    BOOKING_EXPIRED
 }

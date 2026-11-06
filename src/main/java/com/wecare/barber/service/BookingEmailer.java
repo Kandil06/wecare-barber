@@ -35,7 +35,7 @@ public class BookingEmailer {
 
     static final Set<NotificationType> EMAILED = Set.of(
             NotificationType.BOOKING_CONFIRMED, NotificationType.DEPOSIT_DUE, NotificationType.BOOKING_REMINDER,
-            NotificationType.NEW_BOOKING, NotificationType.BOOKING_CANCELLED_BY_SHOP);
+            NotificationType.NEW_BOOKING, NotificationType.BOOKING_CANCELLED_BY_SHOP, NotificationType.BOOKING_EXPIRED);
 
     private final ObjectProvider<JavaMailSender> sender;
     private final UserRepository users;

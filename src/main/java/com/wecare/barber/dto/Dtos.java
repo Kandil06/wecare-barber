@@ -258,8 +258,9 @@ public final class Dtos {
     public record Slot(LocalDateTime start, LocalDateTime end, int freeChairs) {
     }
 
+    /** {@code bookingFee}: what the customer will pay online on top of {@code totalPrice} (0 when payments are off). */
     public record SlotsResponse(Long shopId, LocalDate date, int totalDurationMinutes, BigDecimal totalPrice,
-                                List<Slot> slots) {
+                                BigDecimal bookingFee, List<Slot> slots) {
     }
 
     public record CategoryResponse(ServiceCategory code, String name, ShopType audience, boolean isPackage) {
@@ -360,6 +361,24 @@ public final class Dtos {
     }
 
     public record BanRequest(@NotBlank @Size(min = 3, max = 500) String reason) {
+    }
+
+    public record HideShopRequest(@NotBlank @Size(min = 3, max = 500) String reason) {
+    }
+
+    /** A row in the admin Shops tab. {@code listed}: customers can see it right now. */
+    public record AdminShopRow(Long id, String name, String city, String address, String phone, ShopType shopType,
+                               Long ownerId, String ownerName, String ownerEmail,
+                               com.wecare.barber.domain.VerificationStatus ownerVerification, boolean ownerBanned,
+                               boolean active, java.time.Instant hiddenAt, String hiddenReason, boolean featured,
+                               boolean listed, double averageRating, int reviewCount, long bookings) {
+        public static AdminShopRow of(com.wecare.barber.domain.Shop s, double avg, int reviews, long bookings) {
+            var o = s.getOwner();
+            return new AdminShopRow(s.getId(), s.getName(), s.getCity(), s.getAddress(), s.getPhone(), s.getShopType(),
+                    o.getId(), o.getFullName(), o.getEmail(), o.getVerificationStatus(), o.isBanned(),
+                    s.isActive(), s.getHiddenAt(), s.getHiddenReason(), s.isFeatured(), s.isListed(),
+                    avg, reviews, bookings);
+        }
     }
 
     // ---------- Notifications ----------

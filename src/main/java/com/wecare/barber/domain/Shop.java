@@ -59,6 +59,11 @@ public class Shop {
 
     private boolean active = true;
 
+    /** Set when an admin or moderator hides the shop from customers (separate from the owner's own on/off switch). */
+    private java.time.Instant hiddenAt;
+    @Column(length = 500)
+    private String hiddenReason;
+
     @OneToMany(mappedBy = "shop", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("dayOfWeek")
     private List<WorkingHours> workingHours = new ArrayList<>();
@@ -112,8 +117,12 @@ public class Shop {
 
     /** Visible and bookable by customers: switched on by the owner, the owner's ID is approved, and the owner isn't banned. */
     public boolean isListed() {
-        return active && owner.getVerificationStatus() == VerificationStatus.APPROVED && !owner.isBanned();
+        return active && hiddenAt == null && owner.getVerificationStatus() == VerificationStatus.APPROVED && !owner.isBanned();
     }
+    public java.time.Instant getHiddenAt() { return hiddenAt; }
+    public void setHiddenAt(java.time.Instant hiddenAt) { this.hiddenAt = hiddenAt; }
+    public String getHiddenReason() { return hiddenReason; }
+    public void setHiddenReason(String hiddenReason) { this.hiddenReason = hiddenReason; }
     public void setActive(boolean active) { this.active = active; }
     public List<WorkingHours> getWorkingHours() { return workingHours; }
     public List<ServiceOffering> getServices() { return services; }

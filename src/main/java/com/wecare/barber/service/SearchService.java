@@ -72,6 +72,7 @@ public class SearchService {
         };
 
         return candidates.stream()
+                .filter(Shop::isListed) // hidden by an admin, or the owner is banned
                 .filter(s -> c.city() == null || c.city().isBlank() || c.city().equalsIgnoreCase(s.getCity()))
                 .filter(s -> c.shopType() == null || s.getShopType() == c.shopType() || s.getShopType() == ShopType.UNISEX)
                 .filter(s -> !c.homeService() || s.isHomeServiceAvailable())
@@ -91,6 +92,7 @@ public class SearchService {
         List<Shop> featured = shops.findByActiveTrueAndFeaturedTrueAndOwnerVerificationStatus(VerificationStatus.APPROVED);
         Map<Long, Rating> ratings = reviews.ratingsFor(featured.stream().map(Shop::getId).toList());
         return featured.stream()
+                .filter(Shop::isListed)
                 .map(s -> toResult(s, criteria, hasLocation, Double.MAX_VALUE, ratings))
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(ShopSearchResult::distanceKm, Comparator.nullsLast(Comparator.naturalOrder())))

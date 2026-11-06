@@ -151,6 +151,17 @@ public class ShopManagementService {
         if (status == BookingStatus.PENDING) {
             throw ApiException.badRequest("Cannot move a booking back to PENDING");
         }
+        if (status == BookingStatus.NO_SHOW && b.getStatus() == BookingStatus.COMPLETED) {
+            // Bookings are marked completed automatically a few hours after they end (BookingLifecycleJob), so the
+            // barber can still correct one to a no-show for 2 days, as long as the customer hasn't rated it.
+            LocalDate shopToday = LocalDate.now(clock.withZone(ZoneId.of(b.getShop().getTimeZone())));
+            if (reviews.existsByBookingId(b.getId()) || b.getEndTime().toLocalDate().plusDays(2).isBefore(shopToday)) {
+                throw ApiException.badRequest("This booking can no longer be marked as a no-show");
+            }
+            b.setStatus(BookingStatus.NO_SHOW);
+            deposits.onNoShow(b);
+            return BookingResponse.of(b, policy.freeCancellationHours());
+        }
         if (!b.getStatus().blocksSlot()) {
             throw ApiException.badRequest("Booking is already " + b.getStatus());
         }

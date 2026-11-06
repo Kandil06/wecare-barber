@@ -49,4 +49,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select b from Booking b where b.shop.id = :shopId and b.status in :statuses")
     List<Booking> findByShopIdAndStatusInForUpdate(@Param("shopId") Long shopId,
                                                    @Param("statuses") Collection<BookingStatus> statuses);
+
+    /** Admin shops list: [shopId, number of bookings] for the given shops. */
+    @Query("select b.shop.id, count(b) from Booking b where b.shop.id in :shopIds group by b.shop.id")
+    List<Object[]> countByShop(@Param("shopIds") Collection<Long> shopIds);
 }

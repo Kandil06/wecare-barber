@@ -110,8 +110,9 @@ public class BookingService {
         Shop shop = shops.findById(shopId).filter(Shop::isListed).orElseThrow(() -> ApiException.notFound("Shop"));
         List<ServiceOffering> chosen = resolveServices(shop, serviceIds, atHome);
         int duration = chosen.stream().mapToInt(ServiceOffering::getDurationMinutes).sum();
-        return new SlotsResponse(shopId, date, duration, total(shop, chosen, atHome),
-                availability.freeSlots(shop, date, duration));
+        BigDecimal total = total(shop, chosen, atHome);
+        BigDecimal fee = deposits.enabled() ? policy.deposit(total) : BigDecimal.ZERO;
+        return new SlotsResponse(shopId, date, duration, total, fee, availability.freeSlots(shop, date, duration));
     }
 
     @Transactional

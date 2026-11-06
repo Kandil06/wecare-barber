@@ -90,6 +90,9 @@ public class SecurityConfig {
                         // Moderators: ID checks, banning accounts and reported reviews. Everything else under /api/admin is admin-only.
                         .requestMatchers("/api/admin/verifications/**", "/api/admin/reviews/**").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(HttpMethod.GET, "/api/admin/users").hasAnyRole("ADMIN", "MODERATOR")
+                        // Shops tab: moderators can list and hide/unhide shops; "featured" stays admin-only.
+                        .requestMatchers(HttpMethod.GET, "/api/admin/shops").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/shops/*/hide", "/api/admin/shops/*/unhide").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/admin/users/*/ban", "/api/admin/users/*/unban").hasAnyRole("ADMIN", "MODERATOR")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

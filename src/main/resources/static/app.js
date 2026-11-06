@@ -352,7 +352,7 @@ async function viewShop(id, showAll = false) {
     </div>
 
     <div class="card sand">
-      <div class="row between"><div><div class="eyebrow">${t("total")}</div><div class="price" id="total" style="font-size:1.5rem">—</div></div>
+      <div class="row between"><div><div class="eyebrow">${t("total")}</div><div class="price" id="total" style="font-size:1.5rem">—</div><div class="muted" id="fee-line" hidden></div></div>
       <div class="muted end" id="when"></div></div>
       <label>${t("notes")}</label>
       <textarea id="b-notes" rows="2" placeholder="${t("notesPh")}"></textarea>
@@ -368,6 +368,8 @@ async function viewShop(id, showAll = false) {
     document.getElementById("book").disabled = true;
     document.getElementById("when").textContent = "";
     const slotsEl = document.getElementById("slots"), info = document.getElementById("slot-info");
+    const feeLine = document.getElementById("fee-line");
+    feeLine.hidden = true;
     if (!sel.ids.size) { slotsEl.innerHTML = ""; info.textContent = t("selectService"); document.getElementById("total").textContent = "—"; return; }
     if (sel.atHome && [...document.querySelectorAll(".service input:checked")].some(i => i.dataset.home !== "true")) {
       slotsEl.innerHTML = ""; info.textContent = t("notAtHome"); return;
@@ -376,6 +378,11 @@ async function viewShop(id, showAll = false) {
     try {
       const r = await api(`/api/shops/${id}/slots?date=${sel.date}&serviceIds=${[...sel.ids].join(",")}&atHome=${sel.atHome}`);
       document.getElementById("total").textContent = money(r.totalPrice);
+      // The booking fee is paid online on top of the price, so show it before the customer books.
+      if (Number(r.bookingFee) > 0) {
+        feeLine.textContent = t("feeLine", { fee: money(r.bookingFee), total: money(Number(r.totalPrice) + Number(r.bookingFee)) });
+        feeLine.hidden = false;
+      }
       info.textContent = r.slots.length ? t("freeTimes", { min: r.totalDurationMinutes, n: r.slots.length }) : t("noTimes");
       slotsEl.innerHTML = r.slots.map(s => `<button class="slot" data-start="${s.start}">${time(s.start)}</button>`).join("");
       slotsEl.querySelectorAll(".slot").forEach(b => b.onclick = () => {
@@ -1229,7 +1236,7 @@ function bindVerificationForm() {
 async function viewAdmin() {
   if (!state.user || (state.user.role !== "ADMIN" && state.user.role !== "MODERATOR")) return needLogin(t("moderatorWhy"));
   // Reports and contracts are about money: admin only, never shown to moderators (the server refuses them too).
-  const tabs = ["PENDING", "APPROVED", "REJECTED", "REPORTED", "ACCOUNTS"]
+  const tabs = ["PENDING", "APPROVED", "REJECTED", "REPORTED", "ACCOUNTS", "SHOPS"]
     .concat(state.user.role === "ADMIN" ? ["REPORTS", "CONTRACTS"] : []);
   let status = sessionStorage.getItem("admin-tab") || "PENDING";
   if (!tabs.includes(status)) status = "PENDING";
@@ -1242,6 +1249,7 @@ async function viewAdmin() {
   const el = document.getElementById("vlist");
   if (status === "REPORTED") return loadReportedReviews(el);
   if (status === "ACCOUNTS") return loadAccounts(el);
+  if (status === "SHOPS") return loadAdminShops(el);
   if (status === "REPORTS") return loadReports(el);
   if (status === "CONTRACTS") return loadContracts(el);
   try {
@@ -1391,6 +1399,85 @@ function loadAccounts(el) {
   let debounce = null;
   qInput.oninput = () => { clearTimeout(debounce); debounce = setTimeout(refresh, 300); };
   bannedBox.onchange = refresh;
+  refresh();
+}
+
+// ---------- Shops tab: every shop with its owner; hide/unhide (admin + moderator), featured (admin only) ----------
+function loadAdminShops(el) {
+  const q0 = ssGet("shops-q") || "";
+  const f0 = ssGet("shops-filter") || "ALL";
+  const isAdmin = state.user.role === "ADMIN";
+  el.innerHTML = `
+    <div class="card">
+      <input id="sh-q" type="search" placeholder="${esc(t("searchShops"))}" value="${esc(q0)}">
+      <select id="sh-filter" style="margin-top:8px">${["ALL", "NOT_LISTED", "HIDDEN", "FEATURED"].map(v =>
+        `<option value="${v}" ${v === f0 ? "selected" : ""}>${t("shf_" + v)}</option>`).join("")}</select>
+    </div>
+    <div id="sh-list"><div class="empty">${t("loading")}</div></div>`;
+  const qInput = document.getElementById("sh-q"), filterEl = document.getElementById("sh-filter");
+  const listEl = document.getElementById("sh-list");
+  let seq = 0;
+
+  // Why customers can't see a shop: the first reason that applies.
+  const whyHidden = s => s.hiddenAt ? t("shopHiddenTag") : s.ownerBanned ? t("bannedTag")
+    : s.ownerVerification !== "APPROVED" ? t("shopIdNotApproved") : !s.active ? t("shopOffByOwner") : "";
+
+  const card = s => {
+    const buttons = [];
+    buttons.push(s.hiddenAt
+      ? `<button class="btn small ghost" data-unhide="${esc(s.id)}">${t("unhideShop")}</button>`
+      : `<button class="btn small" data-hide="${esc(s.id)}">${t("hideShop")}</button>`);
+    if (isAdmin && !s.hiddenAt) buttons.push(`<button class="btn small ghost" data-feat="${esc(s.id)}" data-v="${!s.featured}">${
+      s.featured ? t("unfeatureShop") : t("featureShop")}</button>`);
+    buttons.push(`<a class="btn small ghost" href="#/shop/${esc(s.id)}" style="text-decoration:none">${t("openShop")}</a>`);
+    return `
+      <div class="card">
+        <div class="row between"><h3>${esc(s.name)}</h3>
+          <span class="row" style="gap:6px">${s.featured ? `<span class="tag">${t("sponsored")}</span>` : ""}
+          ${s.listed ? `<span class="status CONFIRMED">${t("shopListed")}</span>` : `<span class="status CANCELLED">${esc(whyHidden(s))}</span>`}</span></div>
+        <div class="muted">${esc([s.address, s.city].filter(Boolean).join(", "))}${s.phone ? ` · <span dir="ltr">${esc(s.phone)}</span>` : ""}</div>
+        <div class="muted">${t("ownerLabel")}: ${esc(s.ownerName)} · <span dir="ltr">${esc(s.ownerEmail)}</span></div>
+        <div class="muted">${ratingBadge(s.averageRating, s.reviewCount)} · ${t("shopBookings", { n: Number(s.bookings).toLocaleString(locale()) })}</div>
+        ${s.hiddenAt ? `<div class="muted">${t("reason")}: ${esc(s.hiddenReason || "—")} · ${esc(fmtWhen(s.hiddenAt))}</div>` : ""}
+        <div class="row wrap" style="gap:6px;margin-top:10px">${buttons.join("")}</div>
+      </div>`;
+  };
+
+  const refresh = async () => {
+    const mine = ++seq;
+    const q = qInput.value.trim(), filter = filterEl.value;
+    ssSet("shops-q", q); ssSet("shops-filter", filter);
+    try {
+      const list = await api(`/api/admin/shops?q=${encodeURIComponent(q)}&filter=${filter}`);
+      if (mine !== seq || !document.body.contains(listEl)) return;
+      listEl.innerHTML = list.length ? list.map(card).join("") : `<div class="empty">${t("noShopsFound")}</div>`;
+      bind();
+    } catch (e) {
+      if (mine === seq) listEl.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  };
+  const act = async (promise, msg) => {
+    try { await promise; toast(msg); } catch (e) { toast(e.message, true); }
+    refresh();
+  };
+  const bind = () => {
+    listEl.querySelectorAll("[data-hide]").forEach(b => b.onclick = () => {
+      const reason = prompt(t("hideShopPrompt"));
+      if (!reason || !reason.trim()) return;
+      act(api(`/api/admin/shops/${b.dataset.hide}/hide`, { method: "POST", body: { reason: reason.trim() } }), t("shopHidden"));
+    });
+    listEl.querySelectorAll("[data-unhide]").forEach(b => b.onclick = () => {
+      if (!confirm(t("unhideShopConfirm"))) return;
+      act(api(`/api/admin/shops/${b.dataset.unhide}/unhide`, { method: "POST" }), t("shopUnhidden"));
+    });
+    listEl.querySelectorAll("[data-feat]").forEach(b => b.onclick = () =>
+      act(api(`/api/admin/shops/${b.dataset.feat}/featured?value=${b.dataset.v}`, { method: "PATCH" }),
+        b.dataset.v === "true" ? t("shopFeatured") : t("shopUnfeatured")));
+  };
+
+  let debounce = null;
+  qInput.oninput = () => { clearTimeout(debounce); debounce = setTimeout(refresh, 300); };
+  filterEl.onchange = refresh;
   refresh();
 }
 
@@ -1659,6 +1746,8 @@ async function loadOwnerBookings(shopId, day) {
           <button class="btn small pinkbtn" data-st="COMPLETED" data-b="${b.id}">${t("done")}</button>
           <button class="btn small ghost" data-st="NO_SHOW" data-b="${b.id}">${t("noShow")}</button>
           <button class="btn small ghost" data-st="CANCELLED" data-b="${b.id}">${t("cancel")}</button></div>` : ""}
+        ${b.status === "COMPLETED" && !b.reviewRating ? `<div class="row wrap" style="gap:6px;margin-top:10px">
+          <button class="btn small ghost" data-st="NO_SHOW" data-b="${b.id}">${t("markNoShow")}</button></div>` : ""}
       </div>`).join("") : `<div class="empty">${t("noAppointmentsDay")}</div>`;
     el.querySelectorAll("[data-st]").forEach(btn => btn.onclick = async () => {
       try { await api(`/api/owner/bookings/${btn.dataset.b}/status`, { method: "PATCH", body: { status: btn.dataset.st } }); loadOwnerBookings(shopId, day); }
