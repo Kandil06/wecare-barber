@@ -27,10 +27,10 @@ class PushMessagesTest {
     @Test
     void fillsShopTimeAndAmount() {
         PushEvent e = new PushEvent(1L, NotificationType.DEPOSIT_DUE, 7L, "Nile Cuts", LocalDateTime.of(2026, 11, 6, 10, 0), new BigDecimal("40.00"), null);
-        assertThat(messages.build(e, "en").body()).isEqualTo("Nile Cuts confirmed your booking on Fri 6 Nov, 10:00. Pay the 40 EGP deposit to secure it.");
+        assertThat(messages.build(e, "en").body()).isEqualTo("Nile Cuts confirmed your booking on Fri 6 Nov, 10:00. Pay the 40 EGP booking fee to secure it.");
         assertThat(messages.build(e, "ar").body()).contains("Nile Cuts").contains("40 ج.م").contains("6/11 10:00");
         // Unknown language: both
         PushMessages.Text both = messages.build(e, null);
-        assertThat(both.body()).contains("Pay the 40 EGP").contains("ادفع العربون");
+        assertThat(both.body()).contains("Pay the 40 EGP").contains("ادفع رسوم الحجز");
     }
 }

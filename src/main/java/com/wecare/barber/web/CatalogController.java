@@ -73,10 +73,8 @@ public class CatalogController {
         m.put("supportedLanguages", List.of("en", "ar"));
         // Return policy: deposit refunded only if cancelled at least this many hours before the booking.
         m.put("freeCancellationHours", policy.freeCancellationHours());
-        m.put("depositPercent", policy.depositPercent());
-        m.put("depositMin", policy.depositMin());
-        m.put("depositMax", policy.depositMax());
-        m.put("depositFromTotal", policy.depositFromTotal());
+        m.put("feePercent", policy.feePercent());
+        m.put("feeBase", policy.feeBase());
         m.put("paymentsEnabled", paymentsEnabled);
         m.put("paymentProvider", paymentProvider);
         m.put("paymentMethods", Arrays.stream(PaymentMethod.values()).map(Enum::name).toList());

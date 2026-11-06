@@ -96,13 +96,12 @@ app:
     # Return policy: the deposit is refunded only if the customer cancels at least this many hours
     # before the appointment. Later cancellations and no-shows get no money back.
     free-cancellation-hours: 3
-    # Deposit the customer pays after the barber confirms, as a percentage of the booking total.
-    deposit-percent: 20
-    # ...but never less than deposit-min or more than deposit-max EGP (60 EGP -> 20, 200 -> 40, 375+ -> 75).
-    deposit-min: 20
-    deposit-max: 75
-    # Bookings under this total have no deposit and are paid in full at the shop.
-    deposit-from-total: 60
+    # Booking fee (kept by We Care, paid online on top of the service price after the barber confirms):
+    # fee-percent% of the price + fee-base x e^(-price / fee-decay), in whole EGP.
+    # Defaults: 60 EGP -> 21, 200 -> 27, 500 -> 52, 1000 -> 100 (never below 20, settles at 10%).
+    fee-percent: 10
+    fee-base: 20
+    fee-decay: 200
   jwt:
     # Override in production with a long random value: APP_JWT_SECRET
     secret: ${APP_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}

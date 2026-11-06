@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class BookingPolicyTest {
 
-    private final BookingPolicy policy = new BookingPolicy(3, 20);
+    private final BookingPolicy policy = new BookingPolicy(3);
     private final LocalDateTime start = LocalDateTime.of(2026, 11, 1, 18, 0);
 
     @Test
@@ -22,20 +22,30 @@ class BookingPolicyTest {
     }
 
     @Test
-    void depositIsTwentyPercentBetweenTwentyAndSeventyFiveEgp() {
-        assertThat(policy.deposit(new BigDecimal("59.99"))).isEqualByComparingTo("0");
-        assertThat(policy.deposit(new BigDecimal("60"))).isEqualByComparingTo("20.00");
-        assertThat(policy.deposit(new BigDecimal("99.99"))).isEqualByComparingTo("20.00");
-        assertThat(policy.deposit(new BigDecimal("200"))).isEqualByComparingTo("40.00");
-        assertThat(policy.deposit(new BigDecimal("375"))).isEqualByComparingTo("75.00");
-        assertThat(policy.deposit(new BigDecimal("650"))).isEqualByComparingTo("75.00");
-        assertThat(policy.deposit(new BigDecimal("10000"))).isEqualByComparingTo("75.00");
+    void feeStartsAtTwentyAndSettlesAtTenPercent() {
+        assertThat(policy.deposit(BigDecimal.ZERO)).isEqualByComparingTo("0");
+        assertThat(policy.deposit(new BigDecimal("1"))).isEqualByComparingTo("20.00");
+        assertThat(policy.deposit(new BigDecimal("60"))).isEqualByComparingTo("21.00");
+        assertThat(policy.deposit(new BigDecimal("100"))).isEqualByComparingTo("22.00");
+        assertThat(policy.deposit(new BigDecimal("150"))).isEqualByComparingTo("24.00");
+        assertThat(policy.deposit(new BigDecimal("200"))).isEqualByComparingTo("27.00");
+        assertThat(policy.deposit(new BigDecimal("300"))).isEqualByComparingTo("34.00");
+        assertThat(policy.deposit(new BigDecimal("500"))).isEqualByComparingTo("52.00");
+        assertThat(policy.deposit(new BigDecimal("1000"))).isEqualByComparingTo("100.00");
+        assertThat(policy.deposit(new BigDecimal("10000"))).isEqualByComparingTo("1000.00");
     }
 
     @Test
-    void depositLimitsAreConfigurable() {
-        var custom = new BookingPolicy(3, 10, new BigDecimal("30"), new BigDecimal("100"), BigDecimal.ZERO);
-        assertThat(custom.deposit(new BigDecimal("50"))).isEqualByComparingTo("30.00");
-        assertThat(custom.deposit(new BigDecimal("5000"))).isEqualByComparingTo("100.00");
+    void feeNeverDropsBelowTwentyEgp() {
+        for (int price = 1; price <= 2000; price++) {
+            assertThat(policy.deposit(BigDecimal.valueOf(price))).isGreaterThanOrEqualTo(new BigDecimal("20"));
+        }
+    }
+
+    @Test
+    void feeCurveIsConfigurable() {
+        var custom = new BookingPolicy(3, new BigDecimal("5"), new BigDecimal("30"), new BigDecimal("100"));
+        assertThat(custom.deposit(new BigDecimal("1"))).isEqualByComparingTo("30.00");
+        assertThat(custom.deposit(new BigDecimal("5000"))).isEqualByComparingTo("250.00");
     }
 }

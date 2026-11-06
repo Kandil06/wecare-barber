@@ -1,7 +1,7 @@
 // We Care — mobile web client for the booking API.
 // Market defaults (Egypt); replaced at startup by /api/config/app.
 let REGION = { currency: "EGP", currencyLabel: "EGP", phonePrefix: "+20", defaultCity: "Cairo", defaultLat: 30.0444, defaultLng: 31.2357,
-  freeCancellationHours: 3, depositPercent: 20, depositMin: 20, depositMax: 75, depositFromTotal: 60, paymentsEnabled: false, showDemoAccounts: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
+  freeCancellationHours: 3, feePercent: 10, feeBase: 20, paymentsEnabled: false, showDemoAccounts: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const PACKAGES = ["MEN_PACKAGE", "WOMEN_PACKAGE"];
 
@@ -72,8 +72,7 @@ function ratingBadge(avg, count) {
   return `<span class="rating">★ ${avg.toFixed(1)} <span class="muted">(${count})</span></span>`;
 }
 const policyText = () => t(REGION.paymentsEnabled ? "policy" : "policyPayAtShop",
-  { percent: REGION.depositPercent, hours: REGION.freeCancellationHours,
-    min: money(REGION.depositMin), max: money(REGION.depositMax), from: money(REGION.depositFromTotal) });
+  { percent: REGION.feePercent, hours: REGION.freeCancellationHours, min: money(REGION.feeBase) });
 
 function toast(msg, err = false) {
   const el = document.createElement("div");

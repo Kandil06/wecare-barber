@@ -44,11 +44,11 @@ public class PushMessages {
         Map<String, String> v = vars(e, WHEN_EN, currencyEn);
         boolean refund = hasAmount(e);
         return switch (e.type()) {
-            case DEPOSIT_DUE -> text("Booking confirmed", "{shop} confirmed your booking on {when}. Pay the {amount} deposit to secure it.", v);
+            case DEPOSIT_DUE -> text("Booking confirmed", "{shop} confirmed your booking on {when}. Pay the {amount} booking fee to secure it.", v);
             case BOOKING_CANCELLED_BY_SHOP -> text("Booking cancelled", refund
-                    ? "{shop} cancelled your booking on {when}. Your {amount} deposit will be refunded."
+                    ? "{shop} cancelled your booking on {when}. Your {amount} booking fee will be refunded."
                     : "{shop} cancelled your booking on {when}.", v);
-            case DEPOSIT_REFUNDED -> text("Deposit refunded", "Your {amount} deposit for {shop} has been refunded.", v);
+            case DEPOSIT_REFUNDED -> text("Booking fee refunded", "Your {amount} booking fee for {shop} has been refunded.", v);
             case REVIEW_REQUEST -> text("Rate your visit", "How was your visit to {shop}? Tap to rate it.", v);
             case VERIFICATION_SUBMITTED -> text("ID to review", "{note} sent their ID for review.", v);
             case VERIFICATION_APPROVED -> text("ID verified", "Your ID is verified. Your shop is now visible to customers.", v);
@@ -63,11 +63,11 @@ public class PushMessages {
         Map<String, String> v = vars(e, WHEN_AR, currencyAr);
         boolean refund = hasAmount(e);
         return switch (e.type()) {
-            case DEPOSIT_DUE -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}. ادفع العربون {amount} لتثبيت موعدك.", v);
+            case DEPOSIT_DUE -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}. ادفع رسوم الحجز {amount} لتثبيت موعدك.", v);
             case BOOKING_CANCELLED_BY_SHOP -> text("تم إلغاء الحجز", refund
-                    ? "ألغى {shop} حجزك يوم {when}. سيتم رد العربون {amount}."
+                    ? "ألغى {shop} حجزك يوم {when}. سيتم رد رسوم الحجز {amount}."
                     : "ألغى {shop} حجزك يوم {when}.", v);
-            case DEPOSIT_REFUNDED -> text("تم رد العربون", "تم رد العربون {amount} الخاص بحجزك في {shop}.", v);
+            case DEPOSIT_REFUNDED -> text("تم رد رسوم الحجز", "تم رد رسوم الحجز {amount} الخاص بحجزك في {shop}.", v);
             case REVIEW_REQUEST -> text("قيّم زيارتك", "كيف كانت زيارتك إلى {shop}؟ اضغط لتقييمها.", v);
             case VERIFICATION_SUBMITTED -> text("بطاقة للمراجعة", "أرسل {note} بطاقته للمراجعة.", v);
             case VERIFICATION_APPROVED -> text("تم التحقق من البطاقة", "تم التحقق من بطاقتك. محلك ظاهر الآن للعملاء.", v);

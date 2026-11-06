@@ -86,7 +86,7 @@ class RescheduleBookingTest {
         assertThat(moved.get("totalPrice").decimalValue()).isEqualByComparingTo("300");
         assertThat(moved.get("status").asText()).isEqualTo("CONFIRMED");
         assertThat(moved.get("depositStatus").asText()).isEqualTo("DUE");
-        assertThat(moved.get("depositAmount").decimalValue()).isEqualByComparingTo("60");
+        assertThat(moved.get("depositAmount").decimalValue()).isEqualByComparingTo("34");
         assertThat(moved.get("freeCancellationUntil").asText()).isEqualTo(tomorrow + "T07:30:00");
 
         // Overlapping its own current slot is fine too

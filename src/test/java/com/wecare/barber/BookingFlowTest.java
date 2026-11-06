@@ -63,7 +63,7 @@ class BookingFlowTest {
         JsonNode created = call(post("/api/bookings"), customer, bookingBody(shopId, cutId, tomorrow), 201);
         long bookingId = created.get("id").asLong();
         assertThat(created.get("depositStatus").asText()).isEqualTo("NOT_DUE");
-        assertThat(created.get("depositAmount").decimalValue()).isEqualByComparingTo("75");
+        assertThat(created.get("depositAmount").decimalValue()).isEqualByComparingTo("52");
         assertThat(created.get("freeCancellationUntil").asText()).isEqualTo(tomorrow + "T07:00:00");
 
         // Nothing to pay before the barber confirms
@@ -79,7 +79,7 @@ class BookingFlowTest {
         assertThat(inbox).hasSize(1);
         assertThat(inbox.get(0).get("type").asText()).isEqualTo("DEPOSIT_DUE");
         assertThat(inbox.get(0).get("bookingId").asLong()).isEqualTo(bookingId);
-        assertThat(inbox.get(0).get("amount").decimalValue()).isEqualByComparingTo("75");
+        assertThat(inbox.get(0).get("amount").decimalValue()).isEqualByComparingTo("52");
         assertThat(call(get("/api/notifications/unread-count"), customer, null, 200).get("count").asLong()).isEqualTo(1);
 
         // Someone else can't pay or read it
@@ -124,7 +124,7 @@ class BookingFlowTest {
         JsonNode noShow = call(patch("/api/owner/bookings/" + second + "/status"), owner, """
                 {"status":"NO_SHOW"}""", 200);
         assertThat(noShow.get("depositStatus").asText()).isEqualTo("FORFEITED");
-        assertThat(noShow.get("cancellationFee").decimalValue()).isEqualByComparingTo("40");
+        assertThat(noShow.get("cancellationFee").decimalValue()).isEqualByComparingTo("27");
 
         // Finished bookings can't be reopened
         call(patch("/api/owner/bookings/" + second + "/status"), owner, """
