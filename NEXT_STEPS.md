@@ -179,3 +179,23 @@ For you:
 1. Deploy only when you say so (`deploy\publish.bat`).
 2. After deploy, log in as admin, open **Admin → Accounts**, and press **Make moderator** on an existing customer account.
 3. In mobile/ run `npm run sync` so the apps get the new screens.
+
+## iPhone app (2026-11-06) — project created, NOT built
+- `mobile/ios/` now exists (Capacitor 8, Swift Package Manager, no CocoaPods, iPhone only, AdMob + push plugins linked,
+  `remote-notification` background mode added to Info.plist). Made on Windows with `npm install` and `npm run add:ios`.
+- Needs a Mac with Xcode and a paid Apple developer account ($99/year). None of it has been opened in Xcode yet.
+- On the Mac, once:
+  1. `git clone` the repo, `cd mobile`, `npm install`, `npm run sync`, `npm run open:ios`.
+  2. Xcode: select the App target, Signing & Capabilities: choose your team, add "Push Notifications" and
+     "Background Modes" > "Remote notifications".
+  3. Firebase console (project we-care-d9f66): add an iOS app with bundle ID `com.wecare.barber`, download
+     `GoogleService-Info.plist` and drag it into the App folder in Xcode (tick "Copy items" and the App target).
+  4. Apple developer portal: Keys > create a key with Apple Push Notifications service (APNs), download the .p8.
+     Firebase > Project settings > Cloud Messaging > Apple app configuration: upload the .p8 with its Key ID and Team ID.
+  5. iPhone push token fix (not done, cannot be tested without a Mac): `@capacitor/push-notifications` returns an
+     APNs token on iOS, but the server sends through Firebase and needs an FCM token. Follow Capacitor's guide
+     "Using Firebase Messaging with iOS": add the FirebaseMessaging Swift package (https://github.com/firebase/firebase-ios-sdk),
+     call `FirebaseApp.configure()` in `AppDelegate`, and in `didRegisterForRemoteNotificationsWithDeviceToken` set
+     `Messaging.messaging().apnsToken`, then post the FCM token as `.capacitorDidRegisterForRemoteNotifications`.
+     Until this is done, everything else on iPhone works but notifications won't arrive.
+  6. Then Product > Archive, upload to App Store Connect. Listing text: mobile/STORE-SUBMISSION.md.
