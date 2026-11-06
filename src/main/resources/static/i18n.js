@@ -2,7 +2,7 @@
 // Service names typed by shop owners are shown as entered.
 const I18N = {
   en: {
-    brandSub: "BARBER WORKSHOP",
+    brandSub: "WORKSHOP",
     navExplore: "Explore", navBookings: "Bookings", navOwner: "My shop", navAccount: "Account", navAdmin: "Admin",
     langSwitch: "عربي", guest: "Guest", loading: "Loading…",
 
@@ -176,7 +176,7 @@ const I18N = {
   },
 
   ar: {
-    brandSub: "ورشة الحلاقة",
+    brandSub: "ورشة",
     navExplore: "استكشف", navBookings: "حجوزاتي", navOwner: "محلي", navAccount: "حسابي", navAdmin: "الإدارة",
     langSwitch: "EN", guest: "زائر", loading: "جارٍ التحميل…",
 
