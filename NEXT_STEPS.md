@@ -1,7 +1,15 @@
 # Next steps – We Care
 
-Last updated: 2026-11-05
+Last updated: 2026-11-06
 
+## Booking notifications + "Workshop" title (2026-11-06) — DEPLOYED to wecareworkshop.com
+- Branch `claude/booking-notifications` pushed to GitHub. Backup first: `/opt/wecare/backups/wecare-before-booking-notifications.dump`.
+- Header subtitle and page title now say "Workshop" / "ورشة" (was "Barber Workshop"). Checked live.
+- Brevo free plan = 300 emails/day; each booking can send up to 3 emails, so roughly 100 bookings/day before emails stop.
+- Not committed on purpose: `mobile/android/gradle/wrapper/gradle-wrapper.properties` change, `WeCare_Launch_Tracker.xlsx`,
+  `mobile/android/app/google-services.json` (decide whether the Firebase config should be tracked).
+- Pending: merge into `main` (`git checkout main && git merge claude/booking-notifications && git push`).
+- Note: run `deploy\publish.bat` from PowerShell or cmd, not Git Bash (Git Bash's tar can't pack the Windows paths).
 ## Launch gaps (2026-11-05) — DEPLOYED to wecareworkshop.com (backup: backups/wecare-before-launch-gaps.dump). Paymob code is live too but payments stay off (PAYMENT_PROVIDER not set)
 Branch `claude/launch-gaps` (on top of `claude/project-thread-62itfx`). `./mvnw test`: 124 tests, 0 failures.
 - Deposit: 20% of the booking, at least 20 EGP and at most 75 EGP; bookings under 60 EGP have no deposit
