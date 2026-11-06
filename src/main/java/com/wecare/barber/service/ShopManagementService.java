@@ -159,7 +159,13 @@ public class ShopManagementService {
         }
         b.setStatus(status);
         switch (status) {
-            case CONFIRMED -> deposits.requestDeposit(b);
+            case CONFIRMED -> {
+                deposits.requestDeposit(b);
+                // With a fee due the customer already got "confirmed, pay the booking fee" (DEPOSIT_DUE).
+                if (b.getDepositStatus() != DepositStatus.DUE) {
+                    notifications.notify(b.getCustomer(), NotificationType.BOOKING_CONFIRMED, b, null);
+                }
+            }
             case CANCELLED -> deposits.onShopCancel(b);
             case NO_SHOW -> deposits.onNoShow(b);
             case COMPLETED -> notifications.notify(b.getCustomer(), NotificationType.REVIEW_REQUEST, b, null);

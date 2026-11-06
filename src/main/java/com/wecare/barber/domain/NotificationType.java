@@ -19,5 +19,9 @@ public enum NotificationType {
     /** To the owner: the customer moved their booking to a new time. */
     BOOKING_RESCHEDULED,
     /** To the customer: a confirmed appointment starts in about 2 hours (BookingReminderJob). */
-    BOOKING_REMINDER
+    BOOKING_REMINDER,
+    /** To the customer: the barber confirmed a booking that has no booking fee to pay online. */
+    BOOKING_CONFIRMED,
+    /** To the shop owner: a customer booked a new appointment (waiting for the barber to confirm). */
+    NEW_BOOKING
 }

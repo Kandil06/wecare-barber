@@ -151,7 +151,9 @@ public class BookingService {
         // Due only after the barber confirms (see DepositService.requestDeposit).
         // Without online payments there is no deposit: the customer pays the full price at the shop.
         b.setDepositAmount(deposits.enabled() ? policy.deposit(b.getTotalPrice()) : BigDecimal.ZERO);
-        return response(bookings.save(b));
+        Booking saved = bookings.save(b);
+        notifications.notify(shop.getOwner(), NotificationType.NEW_BOOKING, saved, null);
+        return response(saved);
     }
 
     @Transactional(readOnly = true)

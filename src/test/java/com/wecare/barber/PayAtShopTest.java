@@ -63,6 +63,16 @@ class PayAtShopTest {
         assertThat(confirmed.get("depositStatus").asText()).isEqualTo("NOT_DUE");
         JsonNode inbox = call(get("/api/notifications"), customer, null, 200);
         assertThat(inbox).noneSatisfy(n -> assertThat(n.get("type").asText()).isEqualTo("DEPOSIT_DUE"));
+        // ...but they are still told the barber confirmed, and the barber was told about the new booking
+        assertThat(inbox).anySatisfy(n -> {
+            assertThat(n.get("type").asText()).isEqualTo("BOOKING_CONFIRMED");
+            assertThat(n.get("bookingId").asLong()).isEqualTo(bookingId);
+        });
+        JsonNode ownerInbox = call(get("/api/notifications"), owner, null, 200);
+        assertThat(ownerInbox).anySatisfy(n -> {
+            assertThat(n.get("type").asText()).isEqualTo("NEW_BOOKING");
+            assertThat(n.get("bookingId").asLong()).isEqualTo(bookingId);
+        });
 
         // Cancelling still works and charges nothing
         call(post("/api/bookings/" + bookingId + "/cancel"), customer, null, 200);

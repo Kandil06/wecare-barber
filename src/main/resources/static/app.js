@@ -623,7 +623,7 @@ function notificationText(n) {
 function notificationTarget(type, bookingId) {
   return type === "DEPOSIT_DUE" && bookingId ? "#/pay/" + bookingId
     : type === "VERIFICATION_SUBMITTED" ? "#/admin"
-    : type === "BOOKING_RESCHEDULED" ? "#/owner"
+    : type === "BOOKING_RESCHEDULED" || type === "NEW_BOOKING" ? "#/owner"
     : type.startsWith("VERIFICATION_") ? "#/owner"
     : bookingId ? "#/bookings" : "#/notifications";
 }

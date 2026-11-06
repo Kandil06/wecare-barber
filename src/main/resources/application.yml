@@ -132,6 +132,10 @@ app:
     firebase:
       service-account-json: ${FIREBASE_SERVICE_ACCOUNT_JSON:}
       service-account-file: ${FIREBASE_SERVICE_ACCOUNT_FILE:}
+  booking-emails:
+    # Emails for booking confirmed / reminder / new booking / cancelled by the shop (BookingEmailer).
+    # Only sent when MAIL_HOST is set. Off switch: BOOKING_EMAILS_ENABLED=false.
+    enabled: ${BOOKING_EMAILS_ENABLED:true}
   reminders:
     # "Your appointment is soon" for CONFIRMED bookings, once per booking (BookingReminderJob).
     lead: PT2H
