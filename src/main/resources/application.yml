@@ -111,9 +111,13 @@ app:
   # The site's public address, e.g. https://wecareworkshop.com. Paymob sends its webhook and the customer back here.
   public-url: ${APP_PUBLIC_URL:}
   payments:
-    # none = no online payments (pay at the shop), demo = fake approvals (dev only), paymob = Paymob Egypt.
+    # none = no online payments (pay at the shop), demo = fake approvals (dev only), paymob = Paymob Egypt,
+    # link = a fixed payment page (PAYMENT_LINK_URL); an admin marks each fee paid by hand.
     # The dev and h2 profiles below use demo.
     provider: ${PAYMENT_PROVIDER:none}
+    link:
+      # e.g. https://accept.paymob.com/payme/we-care (used only when provider is link)
+      url: ${PAYMENT_LINK_URL:}
     paymob:
       # From the Paymob dashboard (Settings > Account info / Developers). Never write the real values here.
       base-url: ${PAYMOB_BASE_URL:https://accept.paymob.com}

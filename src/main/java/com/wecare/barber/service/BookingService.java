@@ -222,6 +222,14 @@ public class BookingService {
         return response(b).withCheckoutUrl(checkoutUrl);
     }
 
+    /** Admin: the customer paid on the payment-link page; mark the booking fee paid. */
+    @Transactional
+    public BookingResponse markDepositPaidByAdmin(Long bookingId, String reference) {
+        Booking b = bookings.findByIdForUpdate(bookingId).orElseThrow(() -> ApiException.notFound("Booking"));
+        deposits.markPaidByAdmin(b, reference);
+        return response(b);
+    }
+
     /**
      * The caller's booking, row-locked until the transaction ends. A customer cancel, the shop's
      * confirm/cancel/no-show and a double-tapped review or payment then run one after the other,

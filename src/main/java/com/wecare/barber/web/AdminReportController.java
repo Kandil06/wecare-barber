@@ -28,10 +28,13 @@ public class AdminReportController {
 
     private final AdminReportService reports;
     private final BarberContractService contracts;
+    private final com.wecare.barber.service.BookingService bookingService;
 
-    public AdminReportController(AdminReportService reports, BarberContractService contracts) {
+    public AdminReportController(AdminReportService reports, BarberContractService contracts,
+                                 com.wecare.barber.service.BookingService bookingService) {
         this.reports = reports;
         this.contracts = contracts;
+        this.bookingService = bookingService;
     }
 
     @GetMapping("/reports/summary")
@@ -72,6 +75,18 @@ public class AdminReportController {
                         .filename("wecare-payments-" + r.from() + "-to-" + r.to() + ".csv").build().toString())
                 .cacheControl(CacheControl.noStore()) // customer names and emails
                 .body(reports.paymentsCsv(r.from(), r.to()));
+    }
+
+    /**
+     * Payment-link mode: the admin found the customer's payment in the provider's dashboard and marks the booking
+     * fee paid. Body (optional): {"reference": "provider transaction id"}.
+     */
+    @PostMapping("/bookings/{id}/deposit-paid")
+    public com.wecare.barber.dto.Dtos.BookingResponse markDepositPaid(
+            @PathVariable Long id, @RequestBody(required = false) java.util.Map<String, String> body) {
+        String ref = body == null ? null : body.get("reference");
+        if (ref != null && ref.length() > 200) throw ApiException.badRequest("reference is too long");
+        return bookingService.markDepositPaidByAdmin(id, ref);
     }
 
     // ---------- Contracts ----------

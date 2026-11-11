@@ -1,6 +1,21 @@
 # Next steps – We Care
 
-Last updated: 2026-11-06
+Last updated: 2026-11-12
+
+## Paymob payment link for the booking fee (2026-11-12) — built and tested, NOT deployed
+- Branch `claude/project-thread-ch1thm` (on top of `claude/prelaunch-fixes`). `./mvnw test`: 133 tests, 0 failures.
+- New `PAYMENT_PROVIDER=link` mode: after the barber confirms, the customer's pay page shows the fee, their booking
+  number and a "Pay on Paymob" button that opens `PAYMENT_LINK_URL` (https://accept.paymob.com/payme/we-care).
+- The link page doesn't tell the server anything, so the fee stays "due" until you mark it paid: Admin > Reports >
+  bookings table > "Mark paid" (asks for the Paymob transaction id, optional). It then shows in the payments list.
+- Refunds (customer cancels early, or the shop cancels) are NOT automatic in this mode: the app marks the fee
+  refunded and logs it; refund the money yourself in the Paymob dashboard (see the payments list for which ones).
+- Not checked in a browser or on a phone yet. On the phone apps the link should open in the system browser.
+- To switch it on, back up the database, then add to `/opt/wecare/deploy/.env` on the server:
+  `PAYMENT_PROVIDER=link` and `PAYMENT_LINK_URL=https://accept.paymob.com/payme/we-care`, then deploy with
+  `deploy\publish.bat` from PowerShell.
+- Open question: does the Paymob page let the customer type the amount and a note? If it has a fixed amount,
+  the fee varies per booking, so this needs a different page per amount or a page with an open amount.
 
 ## Booking notifications + "Workshop" title (2026-11-06) — DEPLOYED to wecareworkshop.com
 - Branch `claude/booking-notifications` pushed to GitHub. Backup first: `/opt/wecare/backups/wecare-before-booking-notifications.dump`.

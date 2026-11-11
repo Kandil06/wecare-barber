@@ -47,6 +47,11 @@ const I18N = {
 
     payTitle: "Pay your booking fee", payFor: "{shop} · {when}", payAmount: "Booking fee. You still pay {total} at the shop",
     payWith: "Pay with", pm_APPLE_PAY: "Apple Pay", pm_VISA: "Visa / card", pm_WALLET: "Mobile wallet",
+    payLinkTitle: "How to pay", payLinkStep1: "Tap the button below and pay exactly {amount} on the secure Paymob page.",
+    payLinkStep2: "Write your booking number <b dir=\"ltr\">#{id}</b> in the note so we can match your payment.",
+    payLinkStep3: "We'll confirm your payment shortly and your booking will show as paid.",
+    payLinkButton: "Pay on Paymob", payLinkOpened: "Paymob opened in a new page. Come back here after paying.",
+    markPaid: "Mark paid", markPaidAsk: "Paymob transaction id for booking #{id} (optional):", markedPaid: "Booking fee marked paid",
     payDemo: "Demo mode: no money is charged.", payRedirect: "Opening the secure payment page…", paymentsOff: "Online payment isn't available yet. Please pay at the shop.",
     paid: "Booking fee paid ✓", nothingToPay: "There is nothing to pay for this booking.",
 
@@ -231,6 +236,11 @@ const I18N = {
 
     payTitle: "ادفع رسوم الحجز", payFor: "{shop} · {when}", payAmount: "رسوم الحجز. وتدفع {total} في المحل كالمعتاد",
     payWith: "ادفع باستخدام", pm_APPLE_PAY: "Apple Pay", pm_VISA: "فيزا / بطاقة بنكية", pm_WALLET: "محفظة إلكترونية",
+    payLinkTitle: "طريقة الدفع", payLinkStep1: "اضغط على الزر بالأسفل وادفع {amount} بالضبط على صفحة Paymob الآمنة.",
+    payLinkStep2: "اكتب رقم الحجز <b dir=\"ltr\">#{id}</b> في الملاحظات حتى نطابق دفعتك.",
+    payLinkStep3: "سنؤكد دفعتك قريبًا وسيظهر حجزك كمدفوع.",
+    payLinkButton: "ادفع عبر Paymob", payLinkOpened: "تم فتح Paymob في صفحة جديدة. ارجع هنا بعد الدفع.",
+    markPaid: "تأكيد الدفع", markPaidAsk: "رقم عملية Paymob للحجز #{id} (اختياري):", markedPaid: "تم تأكيد دفع رسوم الحجز",
     payDemo: "وضع تجريبي: لن يتم خصم أي مبلغ.", payRedirect: "جارٍ فتح صفحة الدفع الآمنة…", paymentsOff: "الدفع الإلكتروني غير متاح حاليًا. يُرجى الدفع في المحل.",
     paid: "تم دفع رسوم الحجز ✓", nothingToPay: "لا يوجد مبلغ مطلوب لهذا الحجز.",
 

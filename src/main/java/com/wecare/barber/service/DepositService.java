@@ -4,6 +4,7 @@ import com.wecare.barber.domain.*;
 import com.wecare.barber.service.payment.CheckoutPaymentGateway;
 import com.wecare.barber.service.payment.PaymentGateway;
 import com.wecare.barber.service.payment.PaymentGateway.PaymentFailedException;
+import com.wecare.barber.service.payment.PaymentLinkGateway;
 import com.wecare.barber.web.ApiException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,6 +69,9 @@ public class DepositService {
         PaymentGateway pg = gateway.getIfAvailable();
         if (pg == null) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Online payment is not available yet");
+        }
+        if (method == null && !(pg instanceof PaymentLinkGateway)) {
+            throw ApiException.badRequest("method is required");
         }
         if (pg instanceof CheckoutPaymentGateway checkout) {
             String reference = checkoutReference(b);
@@ -140,6 +144,22 @@ public class DepositService {
         b.setDepositPaidAt(Instant.now(clock));
         b.setDepositStatus(DepositStatus.PAID);
         return "deposit marked paid";
+    }
+
+    /**
+     * Payment-link provider: an admin saw the payment in the provider's dashboard and marks the deposit paid.
+     * {@code reference} is the provider's transaction id, kept for reconciliation.
+     */
+    public void markPaidByAdmin(Booking b, String reference) {
+        if (b.getDepositStatus() == DepositStatus.PAID) {
+            throw ApiException.badRequest("Deposit already paid");
+        }
+        if (b.getStatus() != BookingStatus.CONFIRMED || b.getDepositStatus() != DepositStatus.DUE) {
+            throw ApiException.badRequest("Only a confirmed booking with a fee due can be marked paid");
+        }
+        b.setPaymentReference(reference == null || reference.isBlank() ? "MANUAL" : reference.trim());
+        b.setDepositPaidAt(Instant.now(clock));
+        b.setDepositStatus(DepositStatus.PAID);
     }
 
     /** The customer cancels: money back only when early enough. */

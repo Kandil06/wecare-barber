@@ -324,7 +324,8 @@ public final class Dtos {
     public record RescheduleBookingRequest(@NotNull @Future LocalDateTime startTime) {
     }
 
-    public record PayDepositRequest(@NotNull PaymentMethod method) {
+    /** method may be left out only with a payment-link provider (the customer picks how to pay on its page). */
+    public record PayDepositRequest(PaymentMethod method) {
     }
 
     public record ReviewRequest(@NotNull @Min(1) @Max(5) Integer rating, @Size(max = 2000) String comment) {

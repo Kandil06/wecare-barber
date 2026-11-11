@@ -584,13 +584,40 @@ async function viewPay(id) {
       <div class="eyebrow" style="margin-top:12px;color:var(--sand)">${t("payAmount", { total: money(b.totalPrice) })}</div>
       <div class="price" style="font-size:2rem;color:var(--creme)">${money(b.depositAmount)}</div>
     </div>
-    ${REGION.paymentsEnabled ? `
+    ${REGION.paymentsEnabled && REGION.paymentProvider === "link" ? `
+      <div class="card">
+        <div class="eyebrow">${t("payLinkTitle")}</div>
+        <ol style="margin:8px 0 12px;padding-inline-start:20px;line-height:1.6">
+          <li>${t("payLinkStep1", { amount: money(b.depositAmount) })}</li>
+          <li>${t("payLinkStep2", { id: b.id })}</li>
+          <li>${t("payLinkStep3")}</li>
+        </ol>
+        <button class="btn block" id="paylink">${t("payLinkButton")}</button>
+      </div>` : REGION.paymentsEnabled ? `
       <div class="card">
         <div class="eyebrow">${t("payWith")}</div>
         <div class="paymethods">${methods.map(m => `<button class="btn block paybtn ${m}" data-method="${m}">${t("pm_" + m)}</button>`).join("")}</div>
         ${REGION.paymentProvider === "demo" ? `<div class="muted" style="margin-top:10px;text-align:center">${t("payDemo")}</div>` : ""}
       </div>` : `<div class="card sand">${t("paymentsOff")}</div>`}
     <div class="card sand"><div class="eyebrow">${t("policyTitle")}</div><p style="margin:6px 0 0">${policyText()}</p></div>`;
+
+  // Payment link: open the provider's page in a new tab / the phone's browser. Nothing comes back automatically;
+  // We Care checks the payment and marks the fee paid by hand.
+  const linkBtn = document.getElementById("paylink");
+  if (linkBtn) linkBtn.onclick = async () => {
+    linkBtn.disabled = true;
+    try {
+      const res = await api(`/api/bookings/${b.id}/deposit`, { method: "POST", body: {} });
+      if (res && res.checkoutUrl && res.checkoutUrl.startsWith("https://")) {
+        window.open(res.checkoutUrl, "_blank", "noopener");
+        toast(t("payLinkOpened"));
+      }
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      linkBtn.disabled = false;
+    }
+  };
 
   document.querySelectorAll("[data-method]").forEach(btn => btn.onclick = async () => {
     document.querySelectorAll("[data-method]").forEach(x => x.disabled = true);
@@ -1571,9 +1598,22 @@ function loadReports(el) {
           <td>${esc(b.customerName)}<div class="muted" dir="ltr">${esc(b.customerEmail)}</div></td>
           <td>${esc(money(b.totalPrice))}</td>
           <td><span class="status ${esc(b.status)}">${esc(label("status", b.status))}</span></td>
-          <td>${Number(b.depositAmount) > 0 ? esc(money(b.depositAmount)) + `<div class="muted">${esc(label("deposit", b.depositStatus))}</div>` : "—"}</td>
+          <td>${Number(b.depositAmount) > 0 ? esc(money(b.depositAmount)) + `<div class="muted">${esc(label("deposit", b.depositStatus))}</div>` : "—"}
+            ${REGION.paymentProvider === "link" && b.status === "CONFIRMED" && b.depositStatus === "DUE"
+              ? `<div class="muted" dir="ltr">#${esc(b.id)}</div><button class="btn small" data-markpaid="${esc(b.id)}">${t("markPaid")}</button>` : ""}</td>
         </tr>`).join("")}</tbody></table></div>${pager(p, "data-bpage")}` : `<div class="empty">${t("noBookingsRange")}</div>`;
       box.querySelectorAll("[data-bpage]").forEach(b => b.onclick = () => bookingsTable(+b.dataset.bpage));
+      box.querySelectorAll("[data-markpaid]").forEach(btn => btn.onclick = async () => {
+        const id = btn.dataset.markpaid;
+        const ref = prompt(t("markPaidAsk", { id }));
+        if (ref === null) return; // cancelled
+        btn.disabled = true;
+        try {
+          await api(`/api/admin/bookings/${id}/deposit-paid`, { method: "POST", body: { reference: ref } });
+          toast(t("markedPaid"));
+          bookingsTable(page);
+        } catch (e) { toast(e.message, true); btn.disabled = false; }
+      });
     } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   };
 

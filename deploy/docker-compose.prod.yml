@@ -79,6 +79,8 @@ services:
       PAYMOB_HMAC_SECRET: ${PAYMOB_HMAC_SECRET:-}
       PAYMOB_INTEGRATION_IDS: ${PAYMOB_INTEGRATION_IDS:-}
       PAYMOB_BASE_URL: ${PAYMOB_BASE_URL:-https://accept.paymob.com}
+      # PAYMENT_PROVIDER=link: customers pay the booking fee on this page and the admin marks it paid by hand.
+      PAYMENT_LINK_URL: ${PAYMENT_LINK_URL:-}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://${DOMAIN}}
       # Phone push (Firebase). Off until FIREBASE_SERVICE_ACCOUNT_JSON (base64 of the service-account JSON) is in deploy/.env.
       FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
