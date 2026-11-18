@@ -67,7 +67,7 @@ const I18N = {
     policy: "After the barber confirms your booking you pay a booking fee in the app, on top of the price. It starts at {min} on small bookings and goes down to about {percent}% of the price on bigger ones. You still pay the full price at the shop. Cancel at least {hours} hours before your appointment and you get the fee back in full. Otherwise it is not refunded: that includes cancelling less than {hours} hours before, not showing up, or arriving more than 10 minutes after your appointment time. If the shop cancels, your booking fee is always refunded.",
     policyPayAtShop: "No payment in the app: you pay the full price at the shop. Please cancel at least {hours} hours before your appointment if you can't make it. If you don't show up, or arrive more than 10 minutes late, you lose the booking.",
 
-    signedIn: "Signed in", logout: "Log out", theme: "Theme", language: "Language",
+    signedIn: "Signed in", logout: "Log out", language: "Language",
     login: "Log in", register: "Register", iAm: "I am a", customer: "Customer", owner: "Barber / salon owner",
     fullName: "Full name", username: "Username", usernamePh: "Optional, e.g. ahmed.cuts", phone: "Phone", email: "Email",
     loginId: "Email, username or phone", password: "Password", passwordPh: "At least 8 characters",
@@ -268,7 +268,7 @@ const I18N = {
     policy: "بعد أن يؤكد الحلاق حجزك تدفع رسوم حجز في التطبيق، بالإضافة إلى السعر. تبدأ من {min} للحجوزات الصغيرة وتقل حتى حوالي {percent}% من السعر للحجوزات الأكبر. وتدفع السعر كاملًا في المحل. إذا ألغيت قبل موعدك بـ {hours} ساعات على الأقل تُرد لك الرسوم كاملة. وفي غير ذلك لا تُرد، ويشمل ذلك الإلغاء قبل الموعد بأقل من {hours} ساعات، أو عدم الحضور، أو الوصول بعد موعدك بأكثر من 10 دقائق. وإذا ألغى المحل الحجز تُرد لك رسوم الحجز دائمًا.",
     policyPayAtShop: "لا يوجد دفع داخل التطبيق: تدفع السعر كاملًا في المحل. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور. وإذا لم تحضر، أو وصلت بعد موعدك بأكثر من 10 دقائق، يُلغى حجزك.",
 
-    signedIn: "تم تسجيل الدخول", logout: "تسجيل الخروج", theme: "الألوان", language: "اللغة",
+    signedIn: "تم تسجيل الدخول", logout: "تسجيل الخروج", language: "اللغة",
     login: "تسجيل الدخول", register: "حساب جديد", iAm: "أنا", customer: "عميل", owner: "صاحب محل حلاقة / صالون",
     fullName: "الاسم بالكامل", username: "اسم المستخدم", usernamePh: "اختياري، مثلًا ahmed.cuts", phone: "رقم الموبايل", email: "البريد الإلكتروني",
     loginId: "البريد أو اسم المستخدم أو رقم الموبايل", password: "كلمة المرور", passwordPh: "٨ أحرف على الأقل",

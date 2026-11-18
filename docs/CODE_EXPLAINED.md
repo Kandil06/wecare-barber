@@ -1467,7 +1467,7 @@ It has no imports; it uses `I18N`, `LABELS` and `CURRENCY_AR` from `i18n.js`, `W
 - Tapping a notification marks it read and then goes to the right place: pay page for DEPOSIT_DUE, admin page for VERIFICATION_SUBMITTED, owner page for other VERIFICATION_ types, otherwise My bookings.
 
 **Account (`viewAccount`)**
-- Logged in: profile, logout, language, change password, the policy and the colour palette.
+- Logged in: profile, logout, language, change password, the policy, legal links and account deletion.
 - `<bdi>` tags around username and phone - Keep `@name` and `+20...` in the right order when the page is right-to-left.
 - `dir="ltr"` on email/phone/password inputs - These are always typed left-to-right, even in Arabic.
 - Logged out: a `draw()` function redraws the form when switching between Login and Register tabs (`mode`).
