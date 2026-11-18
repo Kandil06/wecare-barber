@@ -2,7 +2,10 @@
 
 Last updated: 2026-11-18
 
-## Removed the colour palette section (2026-11-18) — tested, NOT deployed
+## Removed the colour palette section (2026-11-18) — DEPLOYED to wecareworkshop.com
+- Deployed together with the Paymob payment-link code below. DB backup taken first:
+  `/opt/wecare/backups/wecare-predeploy-2026-11-18_2017.dump`. Server still has `PAYMENT_PROVIDER=paymob`
+  (link mode NOT switched on).
 - Branch `claude/project-thread-nr3kw3` (on top of `claude/project-thread-ch1thm`, so it includes the Paymob link work).
 - The Account page no longer shows the "Theme" palette swatches. The app keeps its one brand look.
   `/api/config/theme` is kept (the mobile apps can still read the brand colours). `./mvnw test`: 0 failures.
