@@ -1,6 +1,13 @@
 # Next steps – We Care
 
-Last updated: 2026-11-12
+Last updated: 2026-11-18
+
+## Removed the colour palette section (2026-11-18) — tested, NOT deployed
+- Branch `claude/project-thread-nr3kw3` (on top of `claude/project-thread-ch1thm`, so it includes the Paymob link work).
+- The Account page no longer shows the "Theme" palette swatches. The app keeps its one brand look.
+  `/api/config/theme` is kept (the mobile apps can still read the brand colours). `./mvnw test`: 0 failures.
+- Phone apps pick it up on the next `cd mobile; npm run sync` and store build.
+- To deploy: back up the database, then run `deploy\publish.bat` from PowerShell on this branch.
 
 ## Paymob payment link for the booking fee (2026-11-12) — built and tested, NOT deployed
 - Branch `claude/project-thread-ch1thm` (on top of `claude/prelaunch-fixes`). `./mvnw test`: 133 tests, 0 failures.
