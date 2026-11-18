@@ -734,13 +734,6 @@ function viewAccount() {
         ${state.user.role === "SHOP_OWNER" ? `<p class="muted" style="color:var(--burgundy)">${t("deleteOwnerInfo")}</p>` : ""}
         <label>${t("deletePasswordLabel")}</label><input id="del-pw" type="password" dir="ltr" autocomplete="current-password">
         <button class="btn block ghost" id="del-btn">${t("deleteBtn")}</button>`}
-      </div>
-      <h2>${t("theme")}</h2>
-      <div class="palette">
-        <div style="background:var(--creme);border:1px solid var(--sand)">CREME <span class="hex">#EEE4DA</span></div>
-        <div style="background:var(--sand)">SAND <span class="hex">#D8C4AC</span></div>
-        <div style="background:var(--dusty-pink)">DUSTY PINK <span class="hex" style="color:var(--burgundy)">#C8A49F</span></div>
-        <div style="background:var(--burgundy);color:var(--creme)">BURGUNDY <span class="hex" style="color:var(--dusty-pink)">#4D0E13</span></div>
       </div>`;
     document.getElementById("logout").onclick = logout;
     document.getElementById("pw-save").onclick = async () => {
