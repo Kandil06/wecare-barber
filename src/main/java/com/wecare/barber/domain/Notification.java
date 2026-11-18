@@ -47,6 +47,13 @@ public class Notification {
         this.amount = amount;
     }
 
+    public Notification(User recipient, NotificationType type, Booking booking, String note) {
+        this.recipient = recipient;
+        this.type = type;
+        this.booking = booking;
+        this.note = note;
+    }
+
     public Notification(User recipient, NotificationType type, String note) {
         this.recipient = recipient;
         this.type = type;

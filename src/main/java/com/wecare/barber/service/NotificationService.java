@@ -42,6 +42,14 @@ public class NotificationService {
                 amount, null));
     }
 
+    /** A notification about a booking that also carries a note (the monthly nudge: last booking + message variant). */
+    public void notifyWithNote(User recipient, NotificationType type, Booking booking, String note) {
+        notifications.save(new Notification(recipient, type, booking, note));
+        events.publishEvent(new PushEvent(recipient.getId(), type, booking == null ? null : booking.getId(),
+                booking == null ? null : booking.getShop().getName(), booking == null ? null : booking.getStartTime(),
+                null, note));
+    }
+
     public void notify(User recipient, NotificationType type, String note) {
         notifications.save(new Notification(recipient, type, note));
         events.publishEvent(new PushEvent(recipient.getId(), type, null, null, null, null, note));

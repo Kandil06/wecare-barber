@@ -25,5 +25,7 @@ public enum NotificationType {
     /** To the shop owner: a customer booked a new appointment (waiting for the barber to confirm). */
     NEW_BOOKING,
     /** To the customer: the barber didn't confirm in time, so the booking was cancelled (BookingLifecycleJob). */
-    BOOKING_EXPIRED
+    BOOKING_EXPIRED,
+    /** To the customer: a monthly "time for your next visit" nudge (BookingNudgeJob). The note holds the message variant. */
+    BOOKING_NUDGE
 }

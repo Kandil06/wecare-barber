@@ -649,13 +649,19 @@ function canApplePay() {
 function notificationText(n) {
   const vars = { shop: esc(n.shopName || ""), when: dateTime(n.bookingStart), amount: money(n.amount) };
   vars.note = esc(n.note || "");
+  // The monthly nudge rotates its text; the note says which one (an unknown one falls back to the first).
+  if (n.type === "BOOKING_NUDGE") {
+    const nudgeKey = "n_BOOKING_NUDGE_" + (n.note || "");
+    return t(t(nudgeKey) !== nudgeKey ? nudgeKey : (n.note || "").startsWith("F") ? "n_BOOKING_NUDGE_F0" : "n_BOOKING_NUDGE_R0", vars);
+  }
   const key = n.type === "BOOKING_CANCELLED_BY_SHOP" && n.amount ? "n_BOOKING_CANCELLED_BY_SHOP_refund" : "n_" + n.type;
   return t(key, vars);
 }
 
 /** The screen a notification opens, from the inbox or from a tapped phone push. */
 function notificationTarget(type, bookingId) {
-  return type === "DEPOSIT_DUE" && bookingId ? "#/pay/" + bookingId
+  return type === "BOOKING_NUDGE" ? "#/"
+    : type === "DEPOSIT_DUE" && bookingId ? "#/pay/" + bookingId
     : type === "VERIFICATION_SUBMITTED" ? "#/admin"
     : type === "BOOKING_RESCHEDULED" || type === "NEW_BOOKING" ? "#/owner"
     : type.startsWith("VERIFICATION_") ? "#/owner"
@@ -681,7 +687,7 @@ async function viewNotifications() {
       </div>`).join("") : `<div class="empty">${t("noNotifications")}</div>`;
     document.querySelectorAll("[data-note]").forEach(el => el.onclick = async () => {
       try { await api(`/api/notifications/${el.dataset.note}/read`, { method: "POST" }); } catch { /* still navigate */ }
-      if (el.dataset.booking) sessionStorage.setItem("focus-booking", el.dataset.booking);
+      if (el.dataset.booking && el.dataset.type !== "BOOKING_NUDGE") sessionStorage.setItem("focus-booking", el.dataset.booking);
       location.hash = notificationTarget(el.dataset.type, el.dataset.booking);
     });
   } catch (e) { document.getElementById("notes").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
@@ -1877,7 +1883,7 @@ const nativePush = {
     P.addListener("registrationError", e => console.warn("Push registration failed", e));
     P.addListener("pushNotificationActionPerformed", ({ notification }) => {
       const d = notification?.data || {};
-      if (d.bookingId) sessionStorage.setItem("focus-booking", d.bookingId);
+      if (d.bookingId && d.type !== "BOOKING_NUDGE") sessionStorage.setItem("focus-booking", d.bookingId);
       location.hash = d.type ? notificationTarget(d.type, d.bookingId) : "#/notifications";
     });
   },

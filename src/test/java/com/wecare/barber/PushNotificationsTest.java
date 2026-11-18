@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wecare.barber.domain.DeviceToken;
 import com.wecare.barber.push.PushSender;
 import com.wecare.barber.repo.DeviceTokenRepository;
+import com.wecare.barber.push.NudgeMessages;
+import com.wecare.barber.service.BookingNudgeJob;
 import com.wecare.barber.service.BookingReminderJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,8 @@ class PushNotificationsTest {
     @Autowired ObjectMapper json;
     @Autowired DeviceTokenRepository devices;
     @Autowired BookingReminderJob reminders;
+    @Autowired BookingNudgeJob nudges;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockitoBean PushSender sender;
 
     @BeforeEach
@@ -138,6 +142,78 @@ class PushNotificationsTest {
         verify(sender, timeout(5000).times(1)).send(argThat(m -> m != null && m.token().equals("remind-phone")
                 && "BOOKING_REMINDER".equals(m.data().get("type"))
                 && m.body().contains("Push Test Shop") && m.title().equals("تذكير بموعدك")));
+    }
+
+    @Test
+    void monthlyNudge_onlyAfterAMonthWithoutBookings_onceAMonth_withANewMessageEachTime() throws Exception {
+        Fixture f = confirmedBookingTomorrow("push-owner3@test.com", "push-cust3@test.com", false); // booked, in 2 days
+        String newbie = register("push-newbie@test.com"); // never booked
+        call(post("/api/push/devices"), f.customer, """
+                {"token":"nudge-phone","platform":"android","language":"ar"}""", 204);
+        call(post("/api/push/devices"), newbie, """
+                {"token":"newbie-phone","platform":"ios","language":"en"}""", 204);
+        Instant now = Instant.now();
+
+        // 10 days on: the booking is recent and the newbie's account is too young
+        nudges.sendDueNudges(now.plus(Duration.ofDays(10)));
+        assertThat(nudgesIn(f.customer)).isEmpty();
+        assertThat(nudgesIn(newbie)).isEmpty();
+
+        // 40 days on: both are due. The customer who booked gets a "returning" message (it may name their shop)
+        Instant firstRun = now.plus(Duration.ofDays(40));
+        nudges.sendDueNudges(firstRun);
+        List<JsonNode> custNudges = nudgesIn(f.customer);
+        List<JsonNode> newbieNudges = nudgesIn(newbie);
+        assertThat(custNudges).hasSize(1);
+        assertThat(newbieNudges).hasSize(1);
+        String firstKey = custNudges.get(0).get("note").asText();
+        assertThat(firstKey).startsWith("R");
+        assertThat(custNudges.get(0).get("shopName").asText()).isEqualTo("Push Test Shop");
+        assertThat(newbieNudges.get(0).get("note").asText()).startsWith("F");
+
+        NudgeMessages.Message m = NudgeMessages.byKey(firstKey);
+        verify(sender, timeout(5000)).send(argThat(p -> p != null && p.token().equals("nudge-phone")
+                && "BOOKING_NUDGE".equals(p.data().get("type"))
+                && p.title().equals(m.titleAr().replace("{shop}", "Push Test Shop"))
+                && p.body().equals(m.bodyAr().replace("{shop}", "Push Test Shop"))));
+        NudgeMessages.Message n = NudgeMessages.byKey(newbieNudges.get(0).get("note").asText());
+        verify(sender, timeout(5000)).send(argThat(p -> p != null && p.token().equals("newbie-phone")
+                && p.title().equals(n.titleEn()) && p.body().equals(n.bodyEn())));
+
+        // The next day (and until a month has passed): nothing new
+        nudges.sendDueNudges(firstRun.plus(Duration.ofDays(1)));
+        nudges.sendDueNudges(firstRun.plus(Duration.ofDays(29)));
+        assertThat(nudgesIn(f.customer)).hasSize(1);
+        assertThat(nudgesIn(newbie)).hasSize(1);
+
+        // A month later: the next nudge, with a different message
+        nudges.sendDueNudges(firstRun.plus(Duration.ofDays(30)));
+        custNudges = nudgesIn(f.customer);
+        assertThat(custNudges).hasSize(2);
+        assertThat(custNudges.get(0).get("note").asText()).isNotEqualTo(firstKey); // newest first
+        assertThat(nudgesIn(newbie)).hasSize(2);
+    }
+
+    @Test
+    void monthlyNudge_skipsCustomersWithABookingComingUp_andShopOwners() throws Exception {
+        Fixture f = confirmedBookingTomorrow("push-owner4@test.com", "push-cust4@test.com", true); // in 2 days
+        // An old account, so only the upcoming booking can keep the nudge away
+        jdbc.update("update users set created_at = ? where email = ?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(100))), "push-cust4@test.com");
+        nudges.sendDueNudges(Instant.now());
+        assertThat(nudgesIn(f.customer)).isEmpty();
+        // Long after the visit the customer is due; the shop owner never is
+        nudges.sendDueNudges(Instant.now().plus(Duration.ofDays(400)));
+        assertThat(nudgesIn(f.customer)).hasSize(1);
+        assertThat(nudgesIn(f.owner)).isEmpty();
+    }
+
+    private List<JsonNode> nudgesIn(String token) throws Exception {
+        List<JsonNode> found = new java.util.ArrayList<>();
+        call(get("/api/notifications"), token, null, 200).forEach(x -> {
+            if (x.get("type").asText().equals("BOOKING_NUDGE")) found.add(x);
+        });
+        return found;
     }
 
     @Test

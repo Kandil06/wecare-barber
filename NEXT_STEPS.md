@@ -1,6 +1,23 @@
 # Next steps – We Care
 
-Last updated: 2026-11-12
+Last updated: 2026-11-18
+
+## Monthly "book your next visit" nudge (2026-11-18) — built and tested, NOT deployed
+- Branch `claude/project-thread-p7isvy` (on top of `claude/project-thread-ch1thm`). `./mvnw test`: 139 tests, 0 failures.
+- `BookingNudgeJob` runs daily at 18:00 Cairo time. A customer gets a nudge (in-app inbox + phone push, no email)
+  when they have had no booking for 30 days and none coming up; customers who never booked get one 30 days after
+  signing up. At most one nudge per customer per 30 days, at most 300 customers per day. Shop owners, moderators,
+  admins, banned and deleted accounts never get it.
+- 12 rotating messages (8 for returning customers, some naming their last shop; 4 for first-timers) in English and
+  light Egyptian-colloquial Arabic: `push/NudgeMessages.java`, mirrored in `static/i18n.js` (`n_BOOKING_NUDGE_*`,
+  a test checks they match). Tapping it opens the Explore screen.
+- Settings in `app.nudges` (application.yml). Off switch on the server: `BOOKING_NUDGES_ENABLED=false` in `deploy/.env`.
+- New DB columns `users.last_nudge_at` and `users.nudges_sent` (added automatically by ddl-auto=update);
+  the notifications type constraint is rewritten at startup by RoleConstraintUpdater.
+- Heads-up: on the first evening after deploy, every customer who has been quiet for 30+ days is due at once
+  (capped at 300 that day, the rest on the next days).
+- Not yet: a per-user "no promotional notifications" switch in Account settings (worth adding before many users).
+- To deploy: back up the database, then `deploy\publish.bat` from PowerShell (after merging this branch).
 
 ## Paymob payment link for the booking fee (2026-11-12) — built and tested, NOT deployed
 - Branch `claude/project-thread-ch1thm` (on top of `claude/prelaunch-fixes`). `./mvnw test`: 133 tests, 0 failures.

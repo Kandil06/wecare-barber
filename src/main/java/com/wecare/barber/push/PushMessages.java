@@ -58,6 +58,7 @@ public class PushMessages {
             case BOOKING_CONFIRMED -> text("Booking confirmed", "{shop} confirmed your booking on {when}. See you then!", v);
             case NEW_BOOKING -> text("New booking", "New booking at {shop} on {when}. Open your dashboard to confirm it.", v);
             case BOOKING_EXPIRED -> text("Booking not confirmed", "{shop} didn't confirm your booking on {when} in time, so it was cancelled. Please choose another time or shop.", v);
+            case BOOKING_NUDGE -> nudge(NudgeMessages.byKey(e.note()).titleEn(), NudgeMessages.byKey(e.note()).bodyEn(), e);
             default -> text("We Care", "You have a new notification.", v);
         };
     }
@@ -80,8 +81,19 @@ public class PushMessages {
             case BOOKING_CONFIRMED -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}. في انتظارك!", v);
             case NEW_BOOKING -> text("حجز جديد", "حجز جديد في {shop} يوم {when}. افتح لوحة التحكم لتأكيده.", v);
             case BOOKING_EXPIRED -> text("لم يتم تأكيد الحجز", "لم يؤكد {shop} حجزك يوم {when} في الوقت المناسب، فتم إلغاؤه. يُرجى اختيار موعد أو محل آخر.", v);
+            case BOOKING_NUDGE -> nudge(NudgeMessages.byKey(e.note()).titleAr(), NudgeMessages.byKey(e.note()).bodyAr(), e);
             default -> text("We Care", "لديك إشعار جديد.", v);
         };
+    }
+
+    /** Nudge texts may name the last shop; a returning message without a shop name reads fine with it left out. */
+    private static Text nudge(String title, String body, PushEvent e) {
+        String shop = e.shopName() == null || e.shopName().isBlank() ? null : e.shopName();
+        return new Text(fill(title, shop), fill(body, shop));
+    }
+
+    private static String fill(String s, String shop) {
+        return shop != null ? s.replace("{shop}", shop) : s.replace(" {shop}", "").replace("{shop} ", "").replace("{shop}", "");
     }
 
     private static boolean hasAmount(PushEvent e) {

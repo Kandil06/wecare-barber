@@ -144,6 +144,14 @@ app:
     # "Your appointment is soon" for CONFIRMED bookings, once per booking (BookingReminderJob).
     lead: PT2H
     interval: PT10M
+  nudges:
+    # Monthly "time for your next visit" nudge (in-app + phone push, no email) to customers with no booking in the
+    # last 30 days and none coming up (BookingNudgeJob). Runs daily at 18:00 in app.region.time-zone.
+    # Off switch: BOOKING_NUDGES_ENABLED=false.
+    enabled: ${BOOKING_NUDGES_ENABLED:true}
+    every: P30D
+    cron: "0 0 18 * * *"
+    max-per-run: 300
   ads:
     enabled: true
     # Defaults are Google's public TEST ad unit IDs. In production set the ADMOB_* environment variables.

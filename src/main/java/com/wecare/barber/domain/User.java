@@ -53,6 +53,12 @@ public class User {
     /** Goes up when every existing token must stop working (password change, ban, deletion). Null on old rows = 0. */
     private Integer tokenVersion;
 
+    /** When this customer last got the monthly "book your next visit" nudge (BookingNudgeJob); null = never. */
+    private Instant lastNudgeAt;
+
+    /** How many nudges were sent, so each one uses the next message. Null on old rows = 0. */
+    private Integer nudgesSent;
+
     protected User() {
     }
 
@@ -97,6 +103,8 @@ public class User {
     public void unban() { this.bannedAt = null; this.banReason = null; }
     public OwnerLocation getLocation() { return location; }
     public void setLocation(OwnerLocation location) { this.location = location; }
+    public Instant getLastNudgeAt() { return lastNudgeAt; }
+    public int getNudgesSent() { return nudgesSent == null ? 0 : nudgesSent; }
     public int getTokenVersion() { return tokenVersion == null ? 0 : tokenVersion; }
     public void bumpTokenVersion() { this.tokenVersion = getTokenVersion() + 1; }
 }
