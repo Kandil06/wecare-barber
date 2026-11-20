@@ -31,3 +31,6 @@ Thumbs.db
 
 # Server address remembered by deploy\publish.bat
 deploy/server-ip.txt
+
+# Understand-Anything knowledge graph (local)
+.ua/
