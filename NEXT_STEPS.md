@@ -1,6 +1,17 @@
 # Next steps – We Care
 
-Last updated: 2026-11-18
+Last updated: 2026-11-20
+
+## Working-tree check (2026-11-20)
+- Committed: `.gitignore` now ignores `.ua/` (local Understand-Anything graph). `./mvnw test`: 133 tests, 0 failures.
+  Not pushed yet: `git push origin claude/project-thread-nr3kw3`
+- Still uncommitted on purpose (decide these yourself):
+  - `mobile/android/gradle/wrapper/gradle-wrapper.properties` (Gradle 8.14.3-all → 9.7.1-bin). Untested: no Android SDK
+    on this PC yet. Keep it out until an Android build passes, or revert:
+    `git checkout -- mobile/android/gradle/wrapper/gradle-wrapper.properties`
+  - `mobile/android/app/google-services.json`: track it or keep it local (it's backed up in `4-secrets`).
+  - Personal files in the repo root (GUC_*.pdf, `WeCare_Launch_Tracker.xlsx`, `qr-code-modal-*.png`) and the
+    `.claude-tmp/` backup bundles: not project code, move them out of the repo folder.
 
 ## Removed the colour palette section (2026-11-18) — DEPLOYED to wecareworkshop.com
 - Deployed together with the Paymob payment-link code below. DB backup taken first:
