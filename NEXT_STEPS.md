@@ -59,6 +59,10 @@ Last updated: 2026-11-30
     ```
   - Release build set up: `bundleRelease` signs with an upload key kept outside the project. Tested with a throwaway
     key, since deleted. Steps: `mobile/STORE-SUBMISSION.md`, "Android release build".
+  - Signed file built 2026-12-01: `WeCare-1.0-play-store.aab` (version 1.0, code 1) from commit `9077c4e`, signed with
+    the upload key in `C:\Users\moham\WeCare-keys` (certificate valid until 2054). It's in the project Library and
+    hasn't been uploaded to Play Console yet. It has Google's test AdMob app ID, so use it for internal testing only.
+    Build a new one with a higher `versionCode` after the ads decision. Never put `WeCare-keys` in git or a chat.
   - The live server still uses Google's test ad unit IDs. Before release, add your AdMob IDs or leave ads out.
   - The live site has no shops. The store reviewers need demo accounts and something to see (see STORE-SUBMISSION.md).
   - Still needed for the Play Store: a Play Console account, real AdMob IDs (the app ID in `mobile/app.config.json`,
