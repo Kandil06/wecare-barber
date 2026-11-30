@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// Upload key for Google Play. The key and its passwords stay outside the project: WECARE_KEYSTORE_PROPERTIES is the
+// path of a file with storeFile, storePassword, keyAlias and keyPassword (mobile/android/keystore.properties, which
+// git ignores, is used when it isn't set). Without that file, release builds are unsigned and can't be uploaded.
+def keystoreFile = System.getenv('WECARE_KEYSTORE_PROPERTIES') ? new File(System.getenv('WECARE_KEYSTORE_PROPERTIES'))
+        : rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystoreFile.exists()) {
+    keystoreFile.withInputStream { keystoreProps.load(it) }
+}
+
 android {
     namespace = "com.wecare.barber"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +26,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keystoreProps['storeFile']) {
+            upload {
+                storeFile new File(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.findByName('upload')
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

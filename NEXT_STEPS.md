@@ -57,6 +57,10 @@ Last updated: 2026-11-30
     ```
     [Environment]::SetEnvironmentVariable('ANDROID_HOME', "$env:USERPROFILE\Android\Sdk", 'User')
     ```
+  - Release build set up: `bundleRelease` signs with an upload key kept outside the project. Tested with a throwaway
+    key, since deleted. Steps: `mobile/STORE-SUBMISSION.md`, "Android release build".
+  - The live server still uses Google's test ad unit IDs. Before release, add your AdMob IDs or leave ads out.
+  - The live site has no shops. The store reviewers need demo accounts and something to see (see STORE-SUBMISSION.md).
   - Still needed for the Play Store: a Play Console account, real AdMob IDs (the app ID in `mobile/app.config.json`,
     the ad unit IDs in the server's `.env`) and an upload keystore. You choose its password. Keep it out of git and
     back it up.

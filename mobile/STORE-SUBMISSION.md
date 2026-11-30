@@ -13,7 +13,38 @@ the live server, or a Mac. Work through "Before you submit" first.
 | AdMob: create the Android and iOS apps, put the **app** IDs in `app.config.json` and the **ad unit** IDs in the server's `.env` (`ADMOB_*`) | admob.google.com | |
 | Put `app-ads.txt` (the line AdMob gives you) at https://wecareworkshop.com/app-ads.txt | server | |
 | Optional: replace the starter icon in `assets/` with a designer's version, then `npm run assets` | | |
-| `npm run sync`, then build the signed release | Android Studio / Xcode | |
+| Create the Android upload key (see "Android release build") | PowerShell | |
+| `npm run sync`, then build the signed release | Android: PowerShell. iPhone: a Mac with Xcode | |
+
+## Android release build
+
+1. Create the upload key once and choose its password yourself. Back up the `.jks` file and password somewhere safe,
+   and never put them in the project folder, GitHub or a chat:
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:USERPROFILE\WeCare-keys"
+   & "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\WeCare-keys\upload.jks" -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Create `WeCare-keys\keystore.properties` in Notepad with these four lines. Use `/` in the path, the same password
+   on both lines, and write any `\` in the password as `\\`:
+
+   ```
+   storeFile=C:/Users/YOUR-WINDOWS-NAME/WeCare-keys/upload.jks
+   storePassword=YOUR-PASSWORD
+   keyAlias=upload
+   keyPassword=YOUR-PASSWORD
+   ```
+3. From `mobile/`, with `android/app/google-services.json` in place (push notifications need it):
+
+   ```powershell
+   npm ci; npm run sync; cd android
+   $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"
+   $env:ANDROID_HOME = "$env:USERPROFILE\Android\Sdk"
+   $env:WECARE_KEYSTORE_PROPERTIES = "$env:USERPROFILE\WeCare-keys\keystore.properties"
+   .\gradlew.bat bundleRelease "-Pandroid.builder.sdkDownload=false"
+   ```
+   Upload `app/build/outputs/bundle/release/app-release.aab` in Play Console. Raise `versionCode` in
+   `android/app/build.gradle` before every later upload.
 
 The app uses `https://wecareworkshop.com` (`apiBaseUrl` in `app.config.json`). If you use a different domain,
 change it there and run `npm run sync` before building.
@@ -59,7 +90,7 @@ Book barbers and beauty salons near you in Egypt. Pick a free time and go.
 
 > Log in with customer@wecare.app and the password below to search shops and make a booking.
 > To see the shop owner side, log in with barber@wecare.app (same password).
-> Bookings are paid at the shop: there is no payment inside the app.
+> There is no payment inside the app. After the shop accepts a booking, the customer contacts it by WhatsApp or phone.
 > Shop owners send a photo of their national ID only so we can confirm they run a real business.
 > Only our admin team can see it, and it is deleted when the owner deletes their account.
 > Account deletion: Account > Delete account. Reviews can be reported with the Report link under each review.
@@ -139,5 +170,5 @@ Check Google's list for the current AdMob SDK: https://developers.google.com/adm
 * Privacy policy and support pages, linked from the Account screen.
 * Ads only after the iPhone tracking prompt; location asked for with a reason, and optional.
 * Camera and photo library permission texts for the ID upload (the app would crash without them).
-* Bookings work without online payment: no deposit is asked for until a payment provider is added.
+* Bookings work without payment in the app. Customers deal with the shop directly.
 * Users can report reviews; the admin removes them under Admin > Reported reviews.
