@@ -1,6 +1,31 @@
 # Next steps – We Care
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
+
+## Ads off, new Play Store file (2026-12-01): website DEPLOYED, app NOT uploaded
+- Deployed commit `9f33c13` to wecareworkshop.com (tests: 126, 0 failures). Checked live: ads off, payments off, main
+  files match, no errors in the server log.
+  - Database backup: `/opt/wecare/backups/wecare-before-ads-off-2026-12-01_0152.dump`
+  - Previous version, if you need to go back:
+    ```
+    ssh root@2.31.136.164 "docker tag wecare-app:before-ads-off wecare-app:latest && cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --no-build app"
+    ```
+- AdMob, the advertising ID permission and the iPhone tracking prompt are gone from the apps. "Sponsored" is now
+  "Featured". If shops ever pay to be featured, label them as ads and change the Play Console ads answer first.
+- The privacy text changed, so have a lawyer read it. `docs/CODE_EXPLAINED.md` still describes the old ads code.
+- In the project Library: `WeCare-1.0-code2-play-store.aab` (4.4 MB, signed with the upload key; **upload this one**, not
+  the code 1 file), `WeCare-test-no-ads.apk` (to try on a phone) and `WeCare-store-pictures.zip` (icon, banner and six
+  screenshots). Not tried on a phone or in Play Console yet.
+- The screenshots show demo data (a demo shop, review and customer). Replace them with real ones before going public.
+- Manual steps, in order:
+  1. Open a Play Console account: pay the fee, pass the ID checks and accept Google's terms.
+  2. Create the app, then upload the code 2 file to internal testing.
+  3. Fill in the store page and forms from `mobile/STORE-SUBMISSION.md`. Check every answer before you submit.
+  4. Get at least one real barber live, then decide about reviewer logins and demo data. Demo shops on the live site
+     could be seen by real customers.
+  5. If your account needs it, run the closed test (the guide says 12+ testers for 14 days), then apply to go public.
+- Before every new upload, raise `versionCode` in `mobile/android/app/build.gradle`.
+- iPhone: still needs a Mac with Xcode, a paid Apple Developer account, and Apple push key setup.
 
 ## No payments in the app, WhatsApp and call links (2026-11-30): DEPLOYED to wecareworkshop.com
 - Branch `claude/project-thread-fynzlg` (on top of `claude/project-thread-nr3kw3`). `./mvnw test`: 126 tests, 0 failures.
@@ -63,11 +88,9 @@ Last updated: 2026-11-30
     the upload key in `C:\Users\moham\WeCare-keys` (certificate valid until 2054). It's in the project Library and
     hasn't been uploaded to Play Console yet. It has Google's test AdMob app ID, so use it for internal testing only.
     Build a new one with a higher `versionCode` after the ads decision. Never put `WeCare-keys` in git or a chat.
-  - The live server still uses Google's test ad unit IDs. Before release, add your AdMob IDs or leave ads out.
   - The live site has no shops. The store reviewers need demo accounts and something to see (see STORE-SUBMISSION.md).
   - Still needed for the Play Store: a Play Console account, real AdMob IDs (the app ID in `mobile/app.config.json`,
-    the ad unit IDs in the server's `.env`) and an upload keystore. You choose its password. Keep it out of git and
-    back it up.
+    (no longer needed: ads are off). The upload keystore is done. Keep it out of git and back it up.
 - iOS still needs a Mac with Xcode and an Apple developer account.
 - Phone apps get the new screens after `cd mobile; npm run sync` and a new store build (needs the Android SDK).
 
