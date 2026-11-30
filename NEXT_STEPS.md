@@ -39,10 +39,28 @@ Last updated: 2026-11-30
 - No shops on the live site: there are no barber accounts, shops or IDs waiting for approval (5 customers, 1 admin,
   1 moderator). Each barber signs up with their own location and ID, you approve the ID in Admin > Waiting, then the
   barber adds their shop, services and +20 mobile.
-- Android build, not started. Missing: the Android SDK (platform 36, build tools, licences accepted), JDK 21 (this PC
-  has JDK 26, which Gradle 8.14.3 doesn't support), an upload keystore (none found in the project; keep it out of git
-  and back it up), and real AdMob app IDs (`mobile/app.config.json` has Google's test IDs).
-  For the Play Store, you also need a Play Console account. iOS needs a Mac with Xcode and an Apple developer account.
+- Android test build: works (2026-11-30). `app-debug.apk` is 10.4 MB, not signed for the Play Store, and not tried on a
+  phone yet. It uses the live site and has Google's test AdMob IDs.
+  - Installed: JDK 21.0.13 (Android builds only; the server still uses the default Java 26), Android command-line
+    tools 23.0, Platform-Tools 37.0.3, SDK Platform 36 and Build-Tools 36.0.0 in `C:\Users\moham\Android\Sdk`, and
+    Gradle 8.14.3. Don't move the SDK to AppData: files Claude writes there are hidden from other programs.
+  - Build it again from PowerShell in a clone of this branch. If the clone doesn't have
+    `mobile\android\app\google-services.json`, copy yours there first. Without it, push doesn't work and the app may
+    crash after login. Don't commit it unless you decide to track it.
+    ```
+    cd mobile; npm ci; npm run sync; cd android
+    $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"
+    $env:ANDROID_HOME = "C:\Users\moham\Android\Sdk"
+    .\gradlew.bat assembleDebug "-Pandroid.builder.sdkDownload=false"
+    ```
+  - To set `ANDROID_HOME` for your account, run this yourself in PowerShell, then open a new terminal:
+    ```
+    [Environment]::SetEnvironmentVariable('ANDROID_HOME', "$env:USERPROFILE\Android\Sdk", 'User')
+    ```
+  - Still needed for the Play Store: a Play Console account, real AdMob IDs (the app ID in `mobile/app.config.json`,
+    the ad unit IDs in the server's `.env`) and an upload keystore. You choose its password. Keep it out of git and
+    back it up.
+- iOS still needs a Mac with Xcode and an Apple developer account.
 - Phone apps get the new screens after `cd mobile; npm run sync` and a new store build (needs the Android SDK).
 
 ## Working-tree check (2026-11-20)

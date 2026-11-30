@@ -27,3 +27,9 @@ allprojects {
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
+
+// Every module, including the Capacitor plugins, uses the installed Build-Tools instead of downloading another version.
+allprojects {
+    plugins.withId('com.android.application') { android.buildToolsVersion = '36.0.0' }
+    plugins.withId('com.android.library') { android.buildToolsVersion = '36.0.0' }
+}
