@@ -48,14 +48,14 @@ public class AccountDeletionService {
     private final FavoriteRepository favorites;
     private final IdVerificationRepository verifications;
     private final IdDocumentRepository documents;
-    private final DepositService deposits;
+    private final PastFeeService pastFees;
     private final PasswordEncoder encoder;
     private final Clock clock;
     private final DeviceTokenRepository deviceTokens;
 
     public AccountDeletionService(UserRepository users, BookingRepository bookings, ShopRepository shops,
                                   NotificationRepository notifications, IdVerificationRepository verifications,
-                                  IdDocumentRepository documents, DepositService deposits,
+                                  IdDocumentRepository documents, PastFeeService pastFees,
                                   PasswordEncoder encoder, Clock clock, FavoriteRepository favorites,
                                   DeviceTokenRepository deviceTokens) {
         this.deviceTokens = deviceTokens;
@@ -65,7 +65,7 @@ public class AccountDeletionService {
         this.notifications = notifications;
         this.verifications = verifications;
         this.documents = documents;
-        this.deposits = deposits;
+        this.pastFees = pastFees;
         this.encoder = encoder;
         this.clock = clock;
         this.favorites = favorites;
@@ -87,7 +87,7 @@ public class AccountDeletionService {
         // and the home address and notes are wiped from all of them.
         for (Booking b : bookings.findByCustomerIdForUpdate(userId)) {
             if (b.getStatus().blocksSlot()) {
-                deposits.onCustomerCancel(b);
+                pastFees.onCustomerCancel(b);
                 b.setStatus(BookingStatus.CANCELLED);
             }
             b.setHomeAddress(null);
@@ -100,7 +100,7 @@ public class AccountDeletionService {
         for (Shop shop : shops.findByOwnerId(userId)) {
             shop.setActive(false);
             for (Booking b : bookings.findByShopIdAndStatusInForUpdate(shop.getId(), OPEN)) {
-                deposits.onShopCancel(b);
+                pastFees.onShopCancel(b);
                 b.setStatus(BookingStatus.CANCELLED);
             }
         }

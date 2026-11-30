@@ -1,7 +1,7 @@
 // We Care — mobile web client for the booking API.
 // Market defaults (Egypt); replaced at startup by /api/config/app.
 let REGION = { currency: "EGP", currencyLabel: "EGP", phonePrefix: "+20", defaultCity: "Cairo", defaultLat: 30.0444, defaultLng: 31.2357,
-  freeCancellationHours: 3, feePercent: 10, feeBase: 20, paymentsEnabled: false, showDemoAccounts: false, paymentMethods: ["APPLE_PAY", "VISA", "WALLET"] };
+  freeCancellationHours: 3, mobilePattern: "", showDemoAccounts: false };
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const PACKAGES = ["MEN_PACKAGE", "WOMEN_PACKAGE"];
 
@@ -71,8 +71,29 @@ function ratingBadge(avg, count) {
   if (!count) return `<span class="rating muted">☆ ${t("newShop")}</span>`;
   return `<span class="rating">★ ${avg.toFixed(1)} <span class="muted">(${count})</span></span>`;
 }
-const policyText = () => t(REGION.paymentsEnabled ? "policy" : "policyPayAtShop",
-  { percent: REGION.feePercent, hours: REGION.freeCancellationHours, min: money(REGION.feeBase) });
+const policyText = () => t("policyText", { hours: REGION.freeCancellationHours });
+
+/** Same check as the server (PhoneNumbers.java): a local mobile, written in any of the usual ways. */
+function validMobile(phone) {
+  let p = String(phone || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[\s().\-]/g, "");
+  if (p.startsWith("00")) p = "+" + p.slice(2);
+  else if (p.startsWith("0")) p = REGION.phonePrefix + p.slice(1);
+  if (p.startsWith(REGION.phonePrefix.slice(1))) p = "+" + p;
+  return p.startsWith(REGION.phonePrefix)
+    && new RegExp("^(?:" + (REGION.mobilePattern || "[0-9]+") + ")$").test(p.slice(REGION.phonePrefix.length));
+}
+
+/** WhatsApp and call buttons. The server builds the links, with a ready-made message in the app's language. */
+async function loadContact(el, path) {
+  const run = el.dataset.run = String(Math.random());
+  let c;
+  try { c = await api(path + (path.includes("?") ? "&" : "?") + "lang=" + state.lang); } catch { return; }
+  if (el.dataset.run !== run) return; // the customer picked something else meanwhile
+  el.innerHTML = c.whatsappUrl ? `
+    <a class="btn small pinkbtn" target="_blank" rel="noopener" style="text-decoration:none" href="${esc(c.whatsappUrl)}">${t("whatsapp")}</a>
+    <a class="btn small pinkbtn" style="text-decoration:none" href="${esc(c.callUrl)}">${t("call")}</a>`
+    : `<span class="muted">${t("noContact")}</span>`;
+}
 
 function toast(msg, err = false) {
   const el = document.createElement("div");
@@ -124,7 +145,7 @@ function renderChrome() {
     navAdminLabel.textContent = t(navAdminLabel.dataset.i18n);
   }
   document.getElementById("bell").hidden = !state.user;
-  const route = (location.hash.split("/")[1] || "explore").replace("shop", "explore").replace("pay", "bookings").replace("favorites", "account");
+  const route = (location.hash.split("/")[1] || "explore").replace("shop", "explore").replace("favorites", "account");
   document.querySelectorAll(".nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === route || (route === "" && a.dataset.nav === "explore")));
   refreshBadge();
 }
@@ -328,7 +349,7 @@ async function viewShop(id, showAll = false) {
       </div>
       ${shop.description ? `<p style="margin:12px 0 0">${esc(shop.description)}</p>` : ""}
       <div class="row" style="margin-top:12px;gap:8px">
-        ${shop.phone ? `<a class="btn small pinkbtn" href="tel:${esc(shop.phone)}" style="text-decoration:none">${t("call")}</a>` : ""}
+        <span class="row wrap" style="gap:8px" id="shop-contact"></span>
         <a class="btn small pinkbtn" target="_blank" rel="noopener" style="text-decoration:none" href="https://www.google.com/maps?q=${shop.latitude},${shop.longitude}">${t("directions")}</a>
       </div>
     </div>
@@ -352,24 +373,35 @@ async function viewShop(id, showAll = false) {
     </div>
 
     <div class="card sand">
-      <div class="row between"><div><div class="eyebrow">${t("total")}</div><div class="price" id="total" style="font-size:1.5rem">—</div><div class="muted" id="fee-line" hidden></div></div>
+      <div class="row between"><div><div class="eyebrow">${t("total")}</div><div class="price" id="total" style="font-size:1.5rem">—</div></div>
       <div class="muted end" id="when"></div></div>
       <label>${t("notes")}</label>
       <textarea id="b-notes" rows="2" placeholder="${t("notesPh")}"></textarea>
       <button class="btn block" id="book" disabled>${t("book")}</button>
+      <div class="muted" style="margin:12px 0 8px">${t("contactHint")}</div>
+      <div class="row wrap" style="gap:8px" id="book-contact"></div>
       <details class="policy"><summary>${t("policyTitle")}</summary><p>${policyText()}</p></details>
     </div>
 
     <h2>${t("reviews")} ${shop.reviewCount ? `<span class="muted">${ratingBadge(shop.averageRating, shop.reviewCount)}</span>` : ""}</h2>
     <div id="reviews"><div class="muted">${t("loading")}</div></div>`;
 
+  // The WhatsApp message follows what the customer has picked so far.
+  const refreshContact = () => {
+    const q = new URLSearchParams();
+    if (sel.ids.size) q.set("serviceIds", [...sel.ids].join(","));
+    if (sel.slot) q.set("start", sel.slot);
+    loadContact(document.getElementById("book-contact"), `/api/shops/${id}/contact?${q}`);
+  };
+  loadContact(document.getElementById("shop-contact"), `/api/shops/${id}/contact`);
+  refreshContact();
+
   const refresh = async () => {
     sel.slot = null;
+    refreshContact();
     document.getElementById("book").disabled = true;
     document.getElementById("when").textContent = "";
     const slotsEl = document.getElementById("slots"), info = document.getElementById("slot-info");
-    const feeLine = document.getElementById("fee-line");
-    feeLine.hidden = true;
     if (!sel.ids.size) { slotsEl.innerHTML = ""; info.textContent = t("selectService"); document.getElementById("total").textContent = "—"; return; }
     if (sel.atHome && [...document.querySelectorAll(".service input:checked")].some(i => i.dataset.home !== "true")) {
       slotsEl.innerHTML = ""; info.textContent = t("notAtHome"); return;
@@ -378,11 +410,6 @@ async function viewShop(id, showAll = false) {
     try {
       const r = await api(`/api/shops/${id}/slots?date=${sel.date}&serviceIds=${[...sel.ids].join(",")}&atHome=${sel.atHome}`);
       document.getElementById("total").textContent = money(r.totalPrice);
-      // The booking fee is paid online on top of the price, so show it before the customer books.
-      if (Number(r.bookingFee) > 0) {
-        feeLine.textContent = t("feeLine", { fee: money(r.bookingFee), total: money(Number(r.totalPrice) + Number(r.bookingFee)) });
-        feeLine.hidden = false;
-      }
       info.textContent = r.slots.length ? t("freeTimes", { min: r.totalDurationMinutes, n: r.slots.length }) : t("noTimes");
       slotsEl.innerHTML = r.slots.map(s => `<button class="slot" data-start="${s.start}">${time(s.start)}</button>`).join("");
       slotsEl.querySelectorAll(".slot").forEach(b => b.onclick = () => {
@@ -390,6 +417,7 @@ async function viewShop(id, showAll = false) {
         sel.slot = b.dataset.start;
         document.getElementById("when").textContent = dateTime(sel.slot);
         document.getElementById("book").disabled = false;
+        refreshContact();
       });
     } catch (e) { info.textContent = e.message; slotsEl.innerHTML = ""; }
   };
@@ -445,7 +473,9 @@ async function loadReviews(shopId) {
 const active = b => ["PENDING", "CONFIRMED"].includes(b.status);
 const stillRefundable = b => new Date() < new Date(b.freeCancellationUntil);
 
+// Only old bookings have a fee, from before payments were removed. Show it only if it was really paid.
 function depositLine(b) {
+  if (!["PAID", "REFUNDED", "FORFEITED"].includes(b.depositStatus)) return "";
   const text = t("dep_" + b.depositStatus, { amount: money(b.depositAmount) });
   return text && Number(b.depositAmount) > 0 ? `<div class="deposit ${b.depositStatus}">${text}</div>` : "";
 }
@@ -466,11 +496,12 @@ async function viewBookings() {
           ? t("freeCancelUntil", { when: dateTime(b.freeCancellationUntil) }) : t("noRefundNow", { hours: REGION.freeCancellationHours })}</div>` : ""}
         <div class="row between" style="margin-top:8px"><div class="price">${money(b.totalPrice)}</div>
           <div class="row" style="gap:6px">
-            ${b.depositStatus === "DUE" && b.status === "CONFIRMED" ? `<a class="btn small" href="#/pay/${b.id}" style="text-decoration:none">${t("payDeposit")}</a>` : ""}
             ${b.canReschedule ? `<button class="btn small ghost" data-resched="${b.id}">${t("changeTime")}</button>` : ""}
             ${active(b) ? `<button class="btn small ghost" data-cancel="${b.id}">${t("cancel")}</button>` : ""}
           </div>
         </div>
+        ${active(b) ? `<div class="muted" style="margin:10px 0 8px">${t(b.status === "PENDING" ? "contactHint" : "contactConfirmed")}</div>
+          <div class="row wrap" style="gap:8px" data-contact="${b.id}"></div>` : ""}
         ${b.canReschedule ? `<div class="resched" id="resched-${b.id}" hidden></div>` : ""}
         ${b.status === "COMPLETED" ? (b.reviewRating
           ? `<div class="muted" style="margin-top:8px">${t("yourRating")}: <span class="stars">${stars(b.reviewRating)}</span></div>`
@@ -487,6 +518,7 @@ async function viewBookings() {
       try { await api(`/api/bookings/${b.id}/cancel`, { method: "POST" }); toast(t("cancelled")); viewBookings(); }
       catch (e) { toast(e.message, true); }
     });
+    document.querySelectorAll("[data-contact]").forEach(el => loadContact(el, `/api/bookings/${el.dataset.contact}/contact`));
     bindReviewForms();
     bindReschedule(list);
     const focus = sessionStorage.getItem("focus-booking");
@@ -565,86 +597,6 @@ function bindReviewForms() {
   });
 }
 
-// ---------- Deposit payment ----------
-async function viewPay(id) {
-  if (!state.token) { return needLogin(t("loginWhy")); }
-  $view.innerHTML = `<div class="empty">${t("loading")}</div>`;
-  let b;
-  try { b = (await api("/api/bookings/mine")).find(x => x.id === +id); } catch (e) { $view.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  if (!b || b.depositStatus !== "DUE" || b.status !== "CONFIRMED") {
-    $view.innerHTML = `<div class="empty">${b?.depositStatus === "PAID" ? t("paid") : t("nothingToPay")}<br><br>
-      <a class="btn" href="#/bookings" style="text-decoration:none">${t("navBookings")}</a></div>`;
-    return;
-  }
-  const methods = REGION.paymentMethods.filter(m => m !== "APPLE_PAY" || canApplePay());
-  $view.innerHTML = `
-    <h2>${t("payTitle")}</h2>
-    <div class="card burgundy">
-      <div class="muted">${t("payFor", { shop: esc(b.shopName), when: dateTime(b.startTime) })}</div>
-      <div class="eyebrow" style="margin-top:12px;color:var(--sand)">${t("payAmount", { total: money(b.totalPrice) })}</div>
-      <div class="price" style="font-size:2rem;color:var(--creme)">${money(b.depositAmount)}</div>
-    </div>
-    ${REGION.paymentsEnabled && REGION.paymentProvider === "link" ? `
-      <div class="card">
-        <div class="eyebrow">${t("payLinkTitle")}</div>
-        <ol style="margin:8px 0 12px;padding-inline-start:20px;line-height:1.6">
-          <li>${t("payLinkStep1", { amount: money(b.depositAmount) })}</li>
-          <li>${t("payLinkStep2", { id: b.id })}</li>
-          <li>${t("payLinkStep3")}</li>
-        </ol>
-        <button class="btn block" id="paylink">${t("payLinkButton")}</button>
-      </div>` : REGION.paymentsEnabled ? `
-      <div class="card">
-        <div class="eyebrow">${t("payWith")}</div>
-        <div class="paymethods">${methods.map(m => `<button class="btn block paybtn ${m}" data-method="${m}">${t("pm_" + m)}</button>`).join("")}</div>
-        ${REGION.paymentProvider === "demo" ? `<div class="muted" style="margin-top:10px;text-align:center">${t("payDemo")}</div>` : ""}
-      </div>` : `<div class="card sand">${t("paymentsOff")}</div>`}
-    <div class="card sand"><div class="eyebrow">${t("policyTitle")}</div><p style="margin:6px 0 0">${policyText()}</p></div>`;
-
-  // Payment link: open the provider's page in a new tab / the phone's browser. Nothing comes back automatically;
-  // We Care checks the payment and marks the fee paid by hand.
-  const linkBtn = document.getElementById("paylink");
-  if (linkBtn) linkBtn.onclick = async () => {
-    linkBtn.disabled = true;
-    try {
-      const res = await api(`/api/bookings/${b.id}/deposit`, { method: "POST", body: {} });
-      if (res && res.checkoutUrl && res.checkoutUrl.startsWith("https://")) {
-        window.open(res.checkoutUrl, "_blank", "noopener");
-        toast(t("payLinkOpened"));
-      }
-    } catch (e) {
-      toast(e.message, true);
-    } finally {
-      linkBtn.disabled = false;
-    }
-  };
-
-  document.querySelectorAll("[data-method]").forEach(btn => btn.onclick = async () => {
-    document.querySelectorAll("[data-method]").forEach(x => x.disabled = true);
-    try {
-      const res = await api(`/api/bookings/${b.id}/deposit`, { method: "POST", body: { method: btn.dataset.method } });
-      // Paymob: pay on its secure page; the deposit turns PAID when Paymob's signed webhook reaches the server.
-      if (res && res.checkoutUrl && res.checkoutUrl.startsWith("https://")) {
-        toast(t("payRedirect"));
-        sessionStorage.setItem("focus-booking", b.id);
-        location.href = res.checkoutUrl;
-        return;
-      }
-      toast(t("paid"));
-      sessionStorage.setItem("focus-booking", b.id);
-      location.hash = "#/bookings";
-    } catch (e) {
-      toast(e.message, true);
-      document.querySelectorAll("[data-method]").forEach(x => x.disabled = false);
-    }
-  });
-}
-
-// Apple Pay only on Apple devices (Safari / the iOS app).
-function canApplePay() {
-  return /iPhone|iPad|Macintosh/.test(navigator.userAgent) || (isNative() && window.Capacitor.getPlatform() === "ios");
-}
-
 // ---------- Notifications ----------
 function notificationText(n) {
   const vars = { shop: esc(n.shopName || ""), when: dateTime(n.bookingStart), amount: money(n.amount) };
@@ -655,8 +607,7 @@ function notificationText(n) {
 
 /** The screen a notification opens, from the inbox or from a tapped phone push. */
 function notificationTarget(type, bookingId) {
-  return type === "DEPOSIT_DUE" && bookingId ? "#/pay/" + bookingId
-    : type === "VERIFICATION_SUBMITTED" ? "#/admin"
+  return type === "VERIFICATION_SUBMITTED" ? "#/admin"
     : type === "BOOKING_RESCHEDULED" || type === "NEW_BOOKING" ? "#/owner"
     : type.startsWith("VERIFICATION_") ? "#/owner"
     : bookingId ? "#/bookings" : "#/notifications";
@@ -676,7 +627,7 @@ async function viewNotifications() {
         <div>${notificationText(n)}</div>
         <div class="row between" style="margin-top:6px">
           <span class="muted">${new Date(n.createdAt).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-          ${n.type === "DEPOSIT_DUE" ? `<span class="tag dark">${t("payDeposit")}</span>` : n.type === "REVIEW_REQUEST" ? `<span class="tag">${t("rateVisit")}</span>` : ""}
+          ${n.type === "REVIEW_REQUEST" ? `<span class="tag">${t("rateVisit")}</span>` : ""}
         </div>
       </div>`).join("") : `<div class="empty">${t("noNotifications")}</div>`;
     document.querySelectorAll("[data-note]").forEach(el => el.onclick = async () => {
@@ -1144,6 +1095,7 @@ async function viewOwner() {
       </div>
     </div>
 
+    ${validMobile(shop.phone) ? "" : `<div class="card sand"><b>${t("phoneInvalid")}</b></div>`}
     <h2>${t("appointments")}</h2>
     <input type="date" id="o-day" value="${day}">
     <div id="o-bookings" style="margin-top:10px"><div class="empty">${t("loading")}</div></div>
@@ -1255,9 +1207,9 @@ function bindVerificationForm() {
 // ---------- Admin: review shop owners' IDs ----------
 async function viewAdmin() {
   if (!state.user || (state.user.role !== "ADMIN" && state.user.role !== "MODERATOR")) return needLogin(t("moderatorWhy"));
-  // Reports and contracts are about money: admin only, never shown to moderators (the server refuses them too).
+  // Reports are admin only, never shown to moderators (the server refuses them too).
   const tabs = ["PENDING", "APPROVED", "REJECTED", "REPORTED", "ACCOUNTS", "SHOPS"]
-    .concat(state.user.role === "ADMIN" ? ["REPORTS", "CONTRACTS"] : []);
+    .concat(state.user.role === "ADMIN" ? ["REPORTS"] : []);
   let status = sessionStorage.getItem("admin-tab") || "PENDING";
   if (!tabs.includes(status)) status = "PENDING";
   $view.innerHTML = `
@@ -1501,7 +1453,7 @@ function loadAdminShops(el) {
   refresh();
 }
 
-// ---------- Admin only: reports (numbers, all bookings, deposit reconciliation) ----------
+// ---------- Admin only: reports (numbers, all bookings, old booking fees) ----------
 const ssGet = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* storage off */ } };
 const fmtDay = d => d ? new Date(d + "T12:00:00").toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -1534,12 +1486,13 @@ function loadReports(el) {
         .map(s => `<option value="${s}" ${ssGet("rep-status") === s ? "selected" : ""}>${esc(label("status", s))}</option>`).join("")}</select>
     </div>
     <div id="rep-bookings"></div>
+    <div id="rep-past" hidden>
     <div class="row between wrap" style="margin-top:20px;gap:8px">
       <h3 style="margin:0">${t("paymentsTitle")}</h3>
       <button class="btn small" id="rep-csv">${t("downloadCsv")}</button>
     </div>
     <p class="muted" style="margin:4px 0 8px">${t("paymentsHint")}</p>
-    <div id="rep-payments"></div>`;
+    <div id="rep-payments"></div></div>`;
   const fromEl = document.getElementById("rep-from"), toEl = document.getElementById("rep-to");
   const statusEl = document.getElementById("rep-status");
   const q = () => `from=${encodeURIComponent(fromEl.value)}&to=${encodeURIComponent(toEl.value)}`;
@@ -1550,7 +1503,7 @@ function loadReports(el) {
     const box = document.getElementById("rep-summary");
     try {
       const s = await api(`/api/admin/reports/summary?${q()}`);
-      const d = s.deposits, c = s.contracts;
+      const d = s.deposits;
       box.innerHTML = `
         <div class="card"><h3>${t("repPlatform")}</h3><div class="stats">
           ${stat(n(s.totalUsers), t("repUsers"))}
@@ -1564,17 +1517,12 @@ function loadReports(el) {
           ${stat(n(s.totalBookings), t("all"))}
           ${["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"].map(k => stat(n(s.bookingsByStatus[k]), label("status", k))).join("")}
         </div></div>
-        <div class="card"><h3>${t("repDeposits")}</h3><div class="stats">
+        ${d.collected.count ? `<div class="card"><h3>${t("repDeposits")}</h3><div class="stats">
           ${stat(money(d.collected.amount), t("repCollected", { n: n(d.collected.count) }))}
           ${stat(money(d.paid.amount), t("repHeld", { n: n(d.paid.count) }))}
           ${stat(money(d.refunded.amount), t("repRefunded", { n: n(d.refunded.count) }))}
           ${stat(money(d.forfeited.amount), t("repForfeited", { n: n(d.forfeited.count) }))}
-        </div></div>
-        <div class="card"><h3>${t("repContracts")}</h3><div class="stats">
-          ${stat(n(c.active), t("repActiveContracts"))}
-          ${stat(n(c.expiringSoon), t("repExpiring", { days: c.expiringWithinDays }))}
-          ${stat(money(c.revenueInRange), t("repRevenue", { n: n(c.paidInRange) }))}
-        </div></div>`;
+        </div></div>` : ""}`;
     } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   };
 
@@ -1584,29 +1532,15 @@ function loadReports(el) {
       const st = statusEl.value;
       const p = await api(`/api/admin/bookings?${q()}&page=${page}${st ? "&status=" + st : ""}`);
       box.innerHTML = p.items.length ? `<div class="table-wrap"><table class="data">
-        <thead><tr><th>${t("colWhen")}</th><th>${t("colShop")}</th><th>${t("colCustomer")}</th><th>${t("colTotal")}</th><th>${t("repStatus")}</th><th>${t("colDeposit")}</th></tr></thead>
+        <thead><tr><th>${t("colWhen")}</th><th>${t("colShop")}</th><th>${t("colCustomer")}</th><th>${t("colTotal")}</th><th>${t("repStatus")}</th></tr></thead>
         <tbody>${p.items.map(b => `<tr>
           <td>${esc(dateTime(b.startTime))}</td>
           <td>${esc(b.shopName)}</td>
           <td>${esc(b.customerName)}<div class="muted" dir="ltr">${esc(b.customerEmail)}</div></td>
           <td>${esc(money(b.totalPrice))}</td>
           <td><span class="status ${esc(b.status)}">${esc(label("status", b.status))}</span></td>
-          <td>${Number(b.depositAmount) > 0 ? esc(money(b.depositAmount)) + `<div class="muted">${esc(label("deposit", b.depositStatus))}</div>` : "—"}
-            ${REGION.paymentProvider === "link" && b.status === "CONFIRMED" && b.depositStatus === "DUE"
-              ? `<div class="muted" dir="ltr">#${esc(b.id)}</div><button class="btn small" data-markpaid="${esc(b.id)}">${t("markPaid")}</button>` : ""}</td>
         </tr>`).join("")}</tbody></table></div>${pager(p, "data-bpage")}` : `<div class="empty">${t("noBookingsRange")}</div>`;
       box.querySelectorAll("[data-bpage]").forEach(b => b.onclick = () => bookingsTable(+b.dataset.bpage));
-      box.querySelectorAll("[data-markpaid]").forEach(btn => btn.onclick = async () => {
-        const id = btn.dataset.markpaid;
-        const ref = prompt(t("markPaidAsk", { id }));
-        if (ref === null) return; // cancelled
-        btn.disabled = true;
-        try {
-          await api(`/api/admin/bookings/${id}/deposit-paid`, { method: "POST", body: { reference: ref } });
-          toast(t("markedPaid"));
-          bookingsTable(page);
-        } catch (e) { toast(e.message, true); btn.disabled = false; }
-      });
     } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   };
 
@@ -1614,13 +1548,14 @@ function loadReports(el) {
     const box = document.getElementById("rep-payments");
     try {
       const p = await api(`/api/admin/payments?${q()}&page=${page}`);
+      document.getElementById("rep-past").hidden = !p.totalItems; // only dates with old booking fees
       box.innerHTML = p.items.length ? `<div class="table-wrap"><table class="data">
         <thead><tr><th>${t("colPaidAt")}</th><th>${t("colReference")}</th><th>${t("colAmount")}</th><th>${t("repStatus")}</th><th>${t("colShop")}</th><th>${t("colCustomer")}</th><th>#</th></tr></thead>
         <tbody>${p.items.map(r => `<tr>
           <td>${esc(fmtWhen(r.paidAt))}</td>
           <td dir="ltr" class="mono">${esc(r.paymentReference || "—")}</td>
           <td>${esc(money(r.amount))}</td>
-          <td>${esc(label("deposit", r.depositStatus))}</td>
+          <td>${esc(label("deposit", r.depositStatus))}<div class="muted">${esc(label("status", r.bookingStatus))}</div></td>
           <td>${esc(r.shopName)}</td>
           <td>${esc(r.customerName)}<div class="muted" dir="ltr">${esc(r.customerEmail)}</div></td>
           <td dir="ltr">${esc(r.bookingId)}</td>
@@ -1651,7 +1586,7 @@ function loadReports(el) {
   all();
 }
 
-// ---------- Admin only: barbers' yearly contracts (the platform's income) ----------
+// ---------- Admin only: barbers' yearly contracts (tab hidden for now; add "CONTRACTS" back in viewAdmin to show it) ----------
 function loadContracts(el) {
   const filter0 = ssGet("ctr-filter") || "";
   el.innerHTML = `
@@ -1802,7 +1737,8 @@ function shopForm(shop) {
       <label>${t("type")}</label>
       <select id="p-type">${["MEN", "WOMEN", "UNISEX"].map(v => `<option value="${v}" ${s.shopType === v ? "selected" : ""}>${label("shopType", v)}</option>`).join("")}</select>
       <label>${t("description")}</label><textarea id="p-desc" rows="2">${esc(s.description)}</textarea>
-      <label>${t("phone")}</label><input id="p-phone" type="tel" dir="ltr" value="${esc(s.phone)}" placeholder="${esc(REGION.phonePrefix)} 10 xxxx xxxx">
+      <label>${t("phone")}</label><input id="p-phone" type="tel" dir="ltr" value="${esc(s.phone)}" placeholder="${esc(REGION.phonePrefix)} 10 xxxx xxxx" required>
+      <div class="muted">${t("phoneHint")}</div>
       <label>${t("address")}</label><input id="p-addr" value="${esc(s.address)}">
       <label>${t("city")}</label><input id="p-city" value="${esc(s.city)}">
       <div class="grid2">
@@ -1832,6 +1768,7 @@ function shopForm(shop) {
   };
   if (shop) document.getElementById("p-cancel").onclick = viewOwner;
   document.getElementById("p-save").onclick = async () => {
+    if (!validMobile(val("p-phone"))) return toast(t("phoneInvalid"), true);
     const body = {
       name: val("p-name"), shopType: val("p-type"), description: val("p-desc"), phone: val("p-phone"),
       address: val("p-addr"), city: val("p-city"), timeZone: val("p-tz") || null,
@@ -2048,7 +1985,6 @@ async function route() {
   renderChrome();
   window.scrollTo(0, 0);
   if (page === "shop" && id) return viewShop(id);
-  if (page === "pay" && id) return viewPay(id);
   if (page === "bookings") return viewBookings();
   if (page === "notifications") return viewNotifications();
   if (page === "owner") return viewOwner();

@@ -35,8 +35,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") Long id);
 
-    Optional<Booking> findByPaymentCheckoutRef(String paymentCheckoutRef);
-
     List<Booking> findByShopIdAndStartTimeBetweenOrderByStartTime(Long shopId, LocalDateTime from, LocalDateTime to);
 
     /** Account deletion: the customer's bookings, locked so a shop can't change one at the same moment. */

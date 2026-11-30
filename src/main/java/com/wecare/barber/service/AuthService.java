@@ -34,7 +34,7 @@ public class AuthService {
     private final TwoFactorService twoFactor;
     private final SignupVerificationService signup;
     private final VerificationService idCheck;
-    private final String phonePrefix;
+    private final PhoneNumbers phones;
 
     /** Wrong passwords per account before login is refused for a while (even with the right password). */
     private static final int WRONG_PASSWORD_LIMIT = 10;
@@ -45,7 +45,7 @@ public class AuthService {
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, TwoFactorService twoFactor,
                        SignupVerificationService signup, VerificationService idCheck,
-                       @Value("${app.region.phone-prefix:+20}") String phonePrefix,
+                       PhoneNumbers phones,
                        RateLimiter rateLimiter) {
         this.users = users;
         this.encoder = encoder;
@@ -53,7 +53,7 @@ public class AuthService {
         this.twoFactor = twoFactor;
         this.signup = signup;
         this.idCheck = idCheck;
-        this.phonePrefix = phonePrefix;
+        this.phones = phones;
         this.rateLimiter = rateLimiter;
         this.dummyHash = encoder.encode("not-a-real-password-" + System.nanoTime());
     }
@@ -92,7 +92,7 @@ public class AuthService {
         String email = req.email().trim().toLowerCase();
         boolean chosenUsername = req.username() != null && !req.username().isBlank();
         String normalizedUsername = chosenUsername ? req.username().trim() : freeUsername(email);
-        String normalizedPhone = normalizePhone(req.phone());
+        String normalizedPhone = phones.normalize(req.phone());
         if (users.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflict("Email already registered");
         }
@@ -138,7 +138,7 @@ public class AuthService {
         String identifier = normalizeLoginKey(req.resolvedIdentifier());
         User user = users.findByEmailIgnoreCase(identifier)
                 .or(() -> users.findByUsernameIgnoreCase(identifier))
-                .or(() -> users.findByPhone(normalizePhone(identifier)))
+                .or(() -> users.findByPhone(phones.normalize(identifier)))
                 .orElse(null);
         if (user == null) {
             encoder.matches(req.password(), dummyHash); // unknown accounts take as long as known ones
@@ -185,20 +185,6 @@ public class AuthService {
             return "";
         }
         return value.trim();
-    }
-
-    /** International form, so "010 0000 0003", "00201000000003" and "+201000000003" are the same phone. */
-    String normalizePhone(String phone) {
-        if (phone == null || phone.isBlank()) {
-            return null;
-        }
-        String p = phone.replaceAll("[\\s().\\-]", "");
-        if (p.startsWith("00")) {
-            p = "+" + p.substring(2);
-        } else if (p.startsWith("0")) {
-            p = phonePrefix + p.substring(1);
-        }
-        return p.isBlank() ? null : p;
     }
 
     /** Default username from the email, made unique with a number if taken. */

@@ -61,6 +61,7 @@ app:
     currency-label: "EGP"        # the web app shows "ج.م" when the language is Arabic
     currency-label-ar: "ج.م"     # used in Arabic phone push texts
     phone-prefix: "+20"
+    mobile-pattern: "1[0125][0-9]{8}"   # mobile number after the prefix; every shop must have one
     time-zone: Africa/Cairo
     default-city: Cairo
     default-lat: 30.0444
@@ -93,39 +94,14 @@ app:
     # Limits on login, sign-up, code and password-reset requests (see AuthRateLimitFilter).
     enabled: ${RATE_LIMIT_ENABLED:true}
   booking:
-    # Return policy: the deposit is refunded only if the customer cancels at least this many hours
-    # before the appointment. Later cancellations and no-shows get no money back.
+    # Customers are asked to cancel (and can only reschedule) at least this many hours before the appointment.
     free-cancellation-hours: 3
-    # Booking fee (kept by We Care, paid online on top of the service price after the barber confirms):
-    # fee-percent% of the price + fee-base x e^(-price / fee-decay), in whole EGP.
-    # Defaults: 60 EGP -> 21, 200 -> 27, 500 -> 52, 1000 -> 100 (never below 20, settles at 10%).
-    fee-percent: 10
-    fee-base: 20
-    fee-decay: 200
   jwt:
     # Override in production with a long random value: APP_JWT_SECRET
     secret: ${APP_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
     # Tokens last a week; the web app swaps its token for a fresh one (POST /api/auth/refresh) each time it loads,
     # so active users stay logged in. Changing the password, a ban or deletion revokes older tokens at once.
     ttl: P7D
-  # The site's public address, e.g. https://wecareworkshop.com. Paymob sends its webhook and the customer back here.
-  public-url: ${APP_PUBLIC_URL:}
-  payments:
-    # none = no online payments (pay at the shop), demo = fake approvals (dev only), paymob = Paymob Egypt,
-    # link = a fixed payment page (PAYMENT_LINK_URL); an admin marks each fee paid by hand.
-    # The dev and h2 profiles below use demo.
-    provider: ${PAYMENT_PROVIDER:none}
-    link:
-      # e.g. https://accept.paymob.com/payme/we-care (used only when provider is link)
-      url: ${PAYMENT_LINK_URL:}
-    paymob:
-      # From the Paymob dashboard (Settings > Account info / Developers). Never write the real values here.
-      base-url: ${PAYMOB_BASE_URL:https://accept.paymob.com}
-      secret-key: ${PAYMOB_SECRET_KEY:}
-      public-key: ${PAYMOB_PUBLIC_KEY:}
-      hmac-secret: ${PAYMOB_HMAC_SECRET:}
-      # Payment integration ids (card, wallet, Apple Pay...), comma-separated.
-      integration-ids: ${PAYMOB_INTEGRATION_IDS:}
   push:
     # Phone push notifications (Firebase Cloud Messaging HTTP v1). OFF until one of these is set; the server then
     # logs "push off" once at startup and the in-app inbox works as before. Never write the key in this file.
@@ -167,9 +143,6 @@ app:
   seed-demo-data: ${SEED_DEMO_DATA:true}
   seed-demo-admin: true            # admin@wecare.app / password123, local development only
   show-demo-accounts: true         # list the demo logins on the login screen
-  payments:
-    # "demo" approves every payment without charging anything. Never use it in production.
-    provider: demo
 
 ---
 # In-memory database for the automated tests (and a quick look without Docker:
@@ -205,8 +178,6 @@ app:
   seed-demo-data: true
   seed-demo-admin: true
   show-demo-accounts: true
-  payments:
-    provider: demo
 
 ---
 spring:
@@ -231,7 +202,3 @@ app:
   # the store reviewers know (put it in the "App access" / "Sign-in information" forms).
   seed-demo-admin: false
   demo-password: ${DEMO_PASSWORD:}   # required when SEED_DEMO_DATA=true
-  payments:
-    # none until PAYMENT_PROVIDER=paymob and the PAYMOB_* keys are set: the deposit button then tells
-    # customers online payment isn't available.
-    provider: ${PAYMENT_PROVIDER:none}

@@ -29,8 +29,7 @@ import java.util.List;
  * <ul>
  *   <li><b>Expire:</b> a PENDING booking the barber hasn't confirmed within {@code app.bookings.confirm-within}
  *       (default 12 hours) of it being made, or by its start time, whichever comes first, is cancelled. The time
- *       slot is freed and the customer is told to pick another time or shop (BOOKING_EXPIRED). No money is involved:
- *       the booking fee is only asked for after the barber confirms.</li>
+ *       slot is freed and the customer is told to pick another time or shop (BOOKING_EXPIRED).</li>
  *   <li><b>Complete:</b> a CONFIRMED booking that ended more than {@code app.bookings.auto-complete-after}
  *       (default 3 hours) ago is marked COMPLETED and the customer is asked to rate it. The barber can still mark it
  *       a no-show afterwards (see ShopManagementService.updateBookingStatus).</li>
@@ -107,7 +106,7 @@ public class BookingLifecycleJob {
                 Booking b = em.find(Booking.class, id, LockModeType.PESSIMISTIC_WRITE);
                 if (b == null || b.getStatus() != BookingStatus.PENDING || confirmDeadline(b).isAfter(now)) continue;
                 b.setStatus(BookingStatus.CANCELLED);
-                if (b.getDepositStatus() != DepositStatus.PAID) { // never paid while pending; be safe anyway
+                if (b.getDepositStatus() != DepositStatus.PAID) { // fees from before payments were removed
                     b.setDepositStatus(DepositStatus.VOID);
                     b.setCancellationFee(BigDecimal.ZERO);
                 }

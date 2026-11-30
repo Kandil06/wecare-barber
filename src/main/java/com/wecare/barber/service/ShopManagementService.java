@@ -31,7 +31,8 @@ public class ShopManagementService {
     private final ServiceOfferingRepository offerings;
     private final BookingRepository bookings;
     private final ReviewRepository reviews;
-    private final DepositService deposits;
+    private final PastFeeService pastFees;
+    private final PhoneNumbers phones;
     private final NotificationService notifications;
     private final BookingPolicy policy;
 
@@ -40,7 +41,7 @@ public class ShopManagementService {
 
     public ShopManagementService(ShopRepository shops, UserRepository users,
                                  ServiceOfferingRepository offerings, BookingRepository bookings,
-                                 ReviewRepository reviews, DepositService deposits,
+                                 ReviewRepository reviews, PastFeeService pastFees, PhoneNumbers phones,
                                  NotificationService notifications, BookingPolicy policy,
                                  @Value("${app.region.time-zone}") String defaultTimeZone, Clock clock) {
         this.defaultTimeZone = defaultTimeZone;
@@ -50,7 +51,8 @@ public class ShopManagementService {
         this.offerings = offerings;
         this.bookings = bookings;
         this.reviews = reviews;
-        this.deposits = deposits;
+        this.pastFees = pastFees;
+        this.phones = phones;
         this.notifications = notifications;
         this.policy = policy;
     }
@@ -159,7 +161,7 @@ public class ShopManagementService {
                 throw ApiException.badRequest("This booking can no longer be marked as a no-show");
             }
             b.setStatus(BookingStatus.NO_SHOW);
-            deposits.onNoShow(b);
+            pastFees.onNoShow(b);
             return BookingResponse.of(b, policy.freeCancellationHours());
         }
         if (!b.getStatus().blocksSlot()) {
@@ -171,14 +173,10 @@ public class ShopManagementService {
         b.setStatus(status);
         switch (status) {
             case CONFIRMED -> {
-                deposits.requestDeposit(b);
-                // With a fee due the customer already got "confirmed, pay the booking fee" (DEPOSIT_DUE).
-                if (b.getDepositStatus() != DepositStatus.DUE) {
-                    notifications.notify(b.getCustomer(), NotificationType.BOOKING_CONFIRMED, b, null);
-                }
+                notifications.notify(b.getCustomer(), NotificationType.BOOKING_CONFIRMED, b, null);
             }
-            case CANCELLED -> deposits.onShopCancel(b);
-            case NO_SHOW -> deposits.onNoShow(b);
+            case CANCELLED -> pastFees.onShopCancel(b);
+            case NO_SHOW -> pastFees.onNoShow(b);
             case COMPLETED -> notifications.notify(b.getCustomer(), NotificationType.REVIEW_REQUEST, b, null);
             default -> { }
         }
@@ -212,10 +210,10 @@ public class ShopManagementService {
         }
     }
 
-    private static void apply(Shop shop, ShopRequest r) {
+    private void apply(Shop shop, ShopRequest r) {
         shop.setDescription(r.description());
         if (r.shopType() != null) shop.setShopType(r.shopType());
-        shop.setPhone(r.phone());
+        shop.setPhone(phones.requireMobile(r.phone()));
         shop.setLogoUrl(r.logoUrl());
         shop.setAddress(r.address());
         shop.setCity(r.city());

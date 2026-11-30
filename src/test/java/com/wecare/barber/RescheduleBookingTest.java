@@ -85,8 +85,8 @@ class RescheduleBookingTest {
         assertThat(moved.get("endTime").asText()).isEqualTo(tomorrow + "T11:00:00");
         assertThat(moved.get("totalPrice").decimalValue()).isEqualByComparingTo("300");
         assertThat(moved.get("status").asText()).isEqualTo("CONFIRMED");
-        assertThat(moved.get("depositStatus").asText()).isEqualTo("DUE");
-        assertThat(moved.get("depositAmount").decimalValue()).isEqualByComparingTo("34");
+        assertThat(moved.get("depositStatus").asText()).isEqualTo("NOT_DUE");
+        assertThat(moved.get("depositAmount").decimalValue()).isZero();
         assertThat(moved.get("freeCancellationUntil").asText()).isEqualTo(tomorrow + "T07:30:00");
 
         // Overlapping its own current slot is fine too
@@ -183,7 +183,7 @@ class RescheduleBookingTest {
 
     private long shop(String owner) throws Exception {
         return call(post("/api/owner/shops"), owner, """
-                {"name":"Reschedule Barber","shopType":"MEN","city":"Cairo",
+                {"name":"Reschedule Barber","shopType":"MEN","phone":"01012345678","city":"Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""", 201).get("id").asLong();
     }
 

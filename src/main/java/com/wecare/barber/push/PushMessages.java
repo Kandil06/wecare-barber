@@ -44,7 +44,7 @@ public class PushMessages {
         Map<String, String> v = vars(e, WHEN_EN, currencyEn);
         boolean refund = hasAmount(e);
         return switch (e.type()) {
-            case DEPOSIT_DUE -> text("Booking confirmed", "{shop} confirmed your booking on {when}. Pay the {amount} booking fee to secure it.", v);
+            case DEPOSIT_DUE -> text("Booking confirmed", "{shop} confirmed your booking on {when}.", v);
             case BOOKING_CANCELLED_BY_SHOP -> text("Booking cancelled", refund
                     ? "{shop} cancelled your booking on {when}. Your {amount} booking fee will be refunded."
                     : "{shop} cancelled your booking on {when}.", v);
@@ -66,7 +66,7 @@ public class PushMessages {
         Map<String, String> v = vars(e, WHEN_AR, currencyAr);
         boolean refund = hasAmount(e);
         return switch (e.type()) {
-            case DEPOSIT_DUE -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}. ادفع رسوم الحجز {amount} لتثبيت موعدك.", v);
+            case DEPOSIT_DUE -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}.", v);
             case BOOKING_CANCELLED_BY_SHOP -> text("تم إلغاء الحجز", refund
                     ? "ألغى {shop} حجزك يوم {when}. سيتم رد رسوم الحجز {amount}."
                     : "ألغى {shop} حجزك يوم {when}.", v);

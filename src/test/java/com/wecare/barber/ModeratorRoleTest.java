@@ -111,7 +111,7 @@ class ModeratorRoleTest {
         long ownerId = me(owner);
         call(post("/api/admin/verifications/" + verificationIdFor(mod, "mod-ban-owner@test.com") + "/approve"), mod, null, 200);
         long shopId = call(post("/api/owner/shops"), owner, """
-                {"name":"Moderation Test Shop","shopType":"MEN","city":"Cairo",
+                {"name":"Moderation Test Shop","shopType":"MEN","phone":"01012345678","city":"Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""", 201).get("id").asLong();
         call(get("/api/shops/" + shopId), null, null, 200);
 
@@ -140,7 +140,7 @@ class ModeratorRoleTest {
         call(patch("/api/admin/users/" + targetId + "/role?role=MODERATOR"), mod, null, 403);
         call(get("/api/owner/shops"), mod, null, 403);
         call(post("/api/owner/shops"), mod, """
-                {"name":"Nope","shopType":"MEN","city":"Cairo","latitude":30.0,"longitude":31.0,"chairs":1}""", 403);
+                {"name":"Nope","shopType":"MEN","phone":"01012345678","city":"Cairo","latitude":30.0,"longitude":31.0,"chairs":1}""", 403);
     }
 
     @Test

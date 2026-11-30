@@ -134,7 +134,7 @@ public class AdminReportService {
         List<Booking> rows = paymentsPage(r, PageRequest.of(0, CSV_MAX_ROWS, paymentSort())).getContent();
         DateTimeFormatter local = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
         StringBuilder sb = new StringBuilder("﻿");
-        line(sb, "Booking ID", "Paid at (" + zone.getId() + ")", "Paymob reference", "Method", "Amount (" + currency + ")",
+        line(sb, "Booking ID", "Paid at (" + zone.getId() + ")", "Payment reference", "Method", "Amount (" + currency + ")",
                 "Deposit status", "Booking status", "Appointment", "Shop", "Customer", "Customer email");
         for (Booking b : rows) {
             line(sb,

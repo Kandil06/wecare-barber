@@ -19,9 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Production has no payment provider yet: bookings must still go through, with no deposit to pay. */
+/** There are no payments in the app: the payment endpoints are gone and a booking only needs the barber to confirm. */
 @SpringBootTest(properties = {
-        "app.payments.provider=none",
         "spring.datasource.url=jdbc:h2:mem:payatshop;DB_CLOSE_DELAY=-1"})
 @AutoConfigureMockMvc
 @ActiveProfiles("h2")
@@ -33,7 +32,7 @@ class PayAtShopTest {
     ObjectMapper json;
 
     @Test
-    void withoutPaymentProvider_confirmedBookingHasNoDepositAndNoPaymentRequest() throws Exception {
+    void confirmedBookingHasNothingToPay() throws Exception {
         assertThat(call(get("/api/config/app"), null, null, 200).get("paymentsEnabled").asBoolean()).isFalse();
 
         String owner = register("pas-owner@test.com", "SHOP_OWNER");
@@ -43,7 +42,7 @@ class PayAtShopTest {
             call(post("/api/admin/verifications/" + v.get("id").asLong() + "/approve"), admin, null, 200);
         }
         long shopId = call(post("/api/owner/shops"), owner, """
-                {"name":"Pay At Shop","shopType":"MEN","city":"Cairo",
+                {"name":"Pay At Shop","shopType":"MEN","phone":"01012345678","city":"Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""", 201).get("id").asLong();
         long cutId = call(post("/api/owner/shops/" + shopId + "/services"), owner, """
                 {"category":"HAIRCUT","name":"Cut","price":200,"durationMinutes":30}""", 201).get("id").asLong();
@@ -73,6 +72,11 @@ class PayAtShopTest {
             assertThat(n.get("type").asText()).isEqualTo("NEW_BOOKING");
             assertThat(n.get("bookingId").asLong()).isEqualTo(bookingId);
         });
+
+        // The payment endpoints are gone
+        mvc.perform(post("/api/bookings/" + bookingId + "/deposit").header("Authorization", "Bearer " + customer)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is4xxClientError());
+        mvc.perform(post("/api/payments/paymob/webhook")).andExpect(status().is4xxClientError());
 
         // Cancelling still works and charges nothing
         call(post("/api/bookings/" + bookingId + "/cancel"), customer, null, 200);

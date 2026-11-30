@@ -32,7 +32,7 @@ public class BookingService {
     private final UserRepository users;
     private final AvailabilityService availability;
     private final BookingPolicy policy;
-    private final DepositService deposits;
+    private final PastFeeService pastFees;
     private final NotificationService notifications;
     private final Clock clock;
 
@@ -41,7 +41,7 @@ public class BookingService {
 
     public BookingService(ShopRepository shops, ServiceOfferingRepository offerings, BookingRepository bookings,
                           ReviewRepository reviews, UserRepository users, AvailabilityService availability,
-                          BookingPolicy policy, DepositService deposits, NotificationService notifications,
+                          BookingPolicy policy, PastFeeService pastFees, NotificationService notifications,
                           Clock clock) {
         this.shops = shops;
         this.offerings = offerings;
@@ -50,7 +50,7 @@ public class BookingService {
         this.users = users;
         this.availability = availability;
         this.policy = policy;
-        this.deposits = deposits;
+        this.pastFees = pastFees;
         this.notifications = notifications;
         this.clock = clock;
     }
@@ -111,8 +111,7 @@ public class BookingService {
         List<ServiceOffering> chosen = resolveServices(shop, serviceIds, atHome);
         int duration = chosen.stream().mapToInt(ServiceOffering::getDurationMinutes).sum();
         BigDecimal total = total(shop, chosen, atHome);
-        BigDecimal fee = deposits.enabled() ? policy.deposit(total) : BigDecimal.ZERO;
-        return new SlotsResponse(shopId, date, duration, total, fee, availability.freeSlots(shop, date, duration));
+        return new SlotsResponse(shopId, date, duration, total, availability.freeSlots(shop, date, duration));
     }
 
     @Transactional
@@ -149,9 +148,6 @@ public class BookingService {
         b.setHomeLatitude(req.homeLatitude());
         b.setHomeLongitude(req.homeLongitude());
         b.setNotes(req.notes());
-        // Due only after the barber confirms (see DepositService.requestDeposit).
-        // Without online payments there is no deposit: the customer pays the full price at the shop.
-        b.setDepositAmount(deposits.enabled() ? policy.deposit(b.getTotalPrice()) : BigDecimal.ZERO);
         Booking saved = bookings.save(b);
         notifications.notify(shop.getOwner(), NotificationType.NEW_BOOKING, saved, null);
         return response(saved);
@@ -168,13 +164,13 @@ public class BookingService {
         if (!b.getStatus().blocksSlot()) {
             throw ApiException.badRequest("Booking is already " + b.getStatus());
         }
-        deposits.onCustomerCancel(b);
+        pastFees.onCustomerCancel(b);
         b.setStatus(BookingStatus.CANCELLED);
         return response(b);
     }
 
     /**
-     * Moves the booking to a new start time. Same services, duration and price; status and deposit stay as they are.
+     * Moves the booking to a new start time. Same services, duration and price; the status stays as it is.
      * Only inside the free-cancellation window (so it can't be used to dodge the late-cancel rule) and at most
      * {@link #MAX_RESCHEDULES} times.
      */
@@ -215,25 +211,10 @@ public class BookingService {
         return response(b);
     }
 
-    @Transactional
-    public BookingResponse payDeposit(AuthUser caller, Long bookingId, PaymentMethod method) {
-        Booking b = ownBooking(caller, bookingId);
-        String checkoutUrl = deposits.pay(b, method);
-        return response(b).withCheckoutUrl(checkoutUrl);
-    }
-
-    /** Admin: the customer paid on the payment-link page; mark the booking fee paid. */
-    @Transactional
-    public BookingResponse markDepositPaidByAdmin(Long bookingId, String reference) {
-        Booking b = bookings.findByIdForUpdate(bookingId).orElseThrow(() -> ApiException.notFound("Booking"));
-        deposits.markPaidByAdmin(b, reference);
-        return response(b);
-    }
-
     /**
      * The caller's booking, row-locked until the transaction ends. A customer cancel, the shop's
-     * confirm/cancel/no-show and a double-tapped review or payment then run one after the other,
-     * so none of them overwrites the other's status or deposit change.
+     * confirm/cancel/no-show and a double-tapped review then run one after the other,
+     * so none of them overwrites the other's status change.
      */
     private Booking ownBooking(AuthUser caller, Long bookingId) {
         return bookings.findByIdForUpdate(bookingId)

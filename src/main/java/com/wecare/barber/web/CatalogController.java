@@ -1,13 +1,10 @@
 package com.wecare.barber.web;
 
-import com.wecare.barber.domain.PaymentMethod;
 import com.wecare.barber.domain.ServiceCategory;
 import com.wecare.barber.domain.ShopType;
 import com.wecare.barber.dto.Dtos.AdConfigResponse;
 import com.wecare.barber.dto.Dtos.CategoryResponse;
 import com.wecare.barber.service.BookingPolicy;
-import com.wecare.barber.service.payment.PaymentGateway;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -23,9 +20,8 @@ public class CatalogController {
 
     private final AdConfigResponse adConfig;
     private final BookingPolicy policy;
-    private final boolean paymentsEnabled;
 
-    public CatalogController(BookingPolicy policy, ObjectProvider<PaymentGateway> gateway,
+    public CatalogController(BookingPolicy policy,
                              @Value("${app.ads.enabled:true}") boolean enabled,
                              @Value("${app.ads.android-banner-id:}") String androidBanner,
                              @Value("${app.ads.android-interstitial-id:}") String androidInterstitial,
@@ -35,7 +31,6 @@ public class CatalogController {
         this.adConfig = new AdConfigResponse(enabled, androidBanner, androidInterstitial, iosBanner,
                 iosInterstitial, everyN);
         this.policy = policy;
-        this.paymentsEnabled = gateway.getIfAvailable() != null;
     }
 
     /** Category list for the filter chips. Optionally only those relevant to MEN or WOMEN shops. */
@@ -54,30 +49,28 @@ public class CatalogController {
                                          @Value("${app.region.currency}") String currency,
                                          @Value("${app.region.currency-label}") String currencyLabel,
                                          @Value("${app.region.phone-prefix}") String phonePrefix,
+                                         @Value("${app.region.mobile-pattern}") String mobilePattern,
                                          @Value("${app.region.time-zone}") String timeZone,
                                          @Value("${app.region.default-city}") String city,
                                          @Value("${app.region.default-lat}") double lat,
                                          @Value("${app.region.default-lng}") double lng,
-                                         @Value("${app.payments.provider:none}") String paymentProvider,
                                          @Value("${app.show-demo-accounts:false}") boolean showDemoAccounts) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("country", country);
         m.put("currency", currency);
         m.put("currencyLabel", currencyLabel);
         m.put("phonePrefix", phonePrefix);
+        m.put("mobilePattern", mobilePattern);
         m.put("timeZone", timeZone);
         m.put("defaultCity", city);
         m.put("defaultLat", lat);
         m.put("defaultLng", lng);
         m.put("defaultLanguage", "en");
         m.put("supportedLanguages", List.of("en", "ar"));
-        // Return policy: deposit refunded only if cancelled at least this many hours before the booking.
+        // Customers are asked to cancel at least this many hours before the booking.
         m.put("freeCancellationHours", policy.freeCancellationHours());
-        m.put("feePercent", policy.feePercent());
-        m.put("feeBase", policy.feeBase());
-        m.put("paymentsEnabled", paymentsEnabled);
-        m.put("paymentProvider", paymentProvider);
-        m.put("paymentMethods", Arrays.stream(PaymentMethod.values()).map(Enum::name).toList());
+        // Always false: there are no payments in the app. Kept for phone apps already installed.
+        m.put("paymentsEnabled", false);
         // The login screen lists the demo logins only when this is on (local development).
         m.put("showDemoAccounts", showDemoAccounts);
         return m;

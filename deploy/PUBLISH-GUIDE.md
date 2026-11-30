@@ -151,7 +151,7 @@ With Hetzner backups (step 3) too, you have three copies.
 
 * The iOS and Android apps need the server address `https://wecareworkshop.com` set as their API
   URL before you build them for the stores.
-* Real AdMob IDs and a payment provider (for example Paymob) go in `.env` when you have them.
+* Real AdMob IDs go in `.env` when you have them.
 * Hetzner is the chosen host. `railway.json` is kept only as a fallback: Railway costs more
   (metered RAM, roughly $10 to $20/month) and has no Caddy in front, so HTTPS headers and static
   caching from the `Caddyfile` don't apply there. If you ever use it, set `APP_JWT_SECRET` first,

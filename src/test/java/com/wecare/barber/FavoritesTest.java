@@ -129,7 +129,7 @@ class FavoritesTest {
 
     private long listedShop(String owner, String name) throws Exception {
         long shopId = call(post("/api/owner/shops"), owner, """
-                {"name":"%s","shopType":"MEN","city":"Cairo","latitude":30.0444,"longitude":31.2357,"chairs":1}"""
+                {"name":"%s","shopType":"MEN","phone":"01012345678","city":"Cairo","latitude":30.0444,"longitude":31.2357,"chairs":1}"""
                 .formatted(name), 201).get("id").asLong();
         call(post("/api/owner/shops/" + shopId + "/services"), owner, """
                 {"category":"HAIRCUT","name":"Cut","price":200,"durationMinutes":30}""", 201);

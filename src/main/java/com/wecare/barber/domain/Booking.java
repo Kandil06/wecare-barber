@@ -61,17 +61,11 @@ public class Booking {
     @Enumerated(EnumType.STRING)
     private PaymentMethod paymentMethod;
 
-    /** Payment provider's transaction id, needed for refunds. */
+    /** Old payment's transaction id, needed to refund it by hand. The app takes no new payments. */
     private String paymentReference;
 
     private Instant depositPaidAt;
 
-    /**
-     * Unguessable reference of the customer's latest hosted checkout (Paymob special_reference). The return page
-     * looks the booking up by it, so nobody can read another booking's payment status by trying ids.
-     */
-    @Column(length = 64, unique = true)
-    private String paymentCheckoutRef;
 
     /** When the "appointment soon" reminder went out; null = not yet. Nullable so the live schema update works. */
     private Instant reminderSentAt;
@@ -126,8 +120,6 @@ public class Booking {
     public void setPaymentReference(String paymentReference) { this.paymentReference = paymentReference; }
     public Instant getDepositPaidAt() { return depositPaidAt; }
     public void setDepositPaidAt(Instant depositPaidAt) { this.depositPaidAt = depositPaidAt; }
-    public String getPaymentCheckoutRef() { return paymentCheckoutRef; }
-    public void setPaymentCheckoutRef(String paymentCheckoutRef) { this.paymentCheckoutRef = paymentCheckoutRef; }
     public Instant getReminderSentAt() { return reminderSentAt; }
     public void setReminderSentAt(Instant reminderSentAt) { this.reminderSentAt = reminderSentAt; }
     public Review getReview() { return review; }

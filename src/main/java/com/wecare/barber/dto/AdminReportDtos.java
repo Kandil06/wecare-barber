@@ -82,7 +82,7 @@ public final class AdminReportDtos {
         }
     }
 
-    /** A deposit for reconciliation against the Paymob dashboard. */
+    /** An old booking fee, from before payments were removed. PAID on a CANCELLED booking = refund it by hand. */
     public record PaymentRow(
             Long bookingId,
             String shopName,

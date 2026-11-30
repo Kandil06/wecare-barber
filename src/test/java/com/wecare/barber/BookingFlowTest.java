@@ -53,7 +53,7 @@ class BookingFlowTest {
     }
 
     @Test
-    void barberConfirms_customerIsAskedToPayDeposit_earlyCancelRefundsIt() throws Exception {
+    void barberConfirms_customerIsToldAndNothingIsCharged() throws Exception {
         String owner = verifiedOwner("owner2@test.com");
         String customer = register("cust4@test.com", "CUSTOMER");
         long shopId = call(post("/api/owner/shops"), owner, shopBody(), 201).get("id").asLong();
@@ -62,69 +62,51 @@ class BookingFlowTest {
 
         JsonNode created = call(post("/api/bookings"), customer, bookingBody(shopId, cutId, tomorrow), 201);
         long bookingId = created.get("id").asLong();
-        assertThat(created.get("depositStatus").asText()).isEqualTo("NOT_DUE");
-        assertThat(created.get("depositAmount").decimalValue()).isEqualByComparingTo("52");
+        assertThat(created.get("status").asText()).isEqualTo("PENDING");
+        assertThat(created.get("depositAmount").decimalValue()).isZero();
         assertThat(created.get("freeCancellationUntil").asText()).isEqualTo(tomorrow + "T07:00:00");
-
-        // Nothing to pay before the barber confirms
-        call(post("/api/bookings/" + bookingId + "/deposit"), customer, """
-                {"method":"VISA"}""", 400);
         assertThat(call(get("/api/notifications/unread-count"), customer, null, 200).get("count").asLong()).isZero();
 
         JsonNode confirmed = call(patch("/api/owner/bookings/" + bookingId + "/status"), owner, """
                 {"status":"CONFIRMED"}""", 200);
-        assertThat(confirmed.get("depositStatus").asText()).isEqualTo("DUE");
+        assertThat(confirmed.get("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(confirmed.get("depositStatus").asText()).isEqualTo("NOT_DUE");
 
         JsonNode inbox = call(get("/api/notifications"), customer, null, 200);
         assertThat(inbox).hasSize(1);
-        assertThat(inbox.get(0).get("type").asText()).isEqualTo("DEPOSIT_DUE");
+        assertThat(inbox.get(0).get("type").asText()).isEqualTo("BOOKING_CONFIRMED");
         assertThat(inbox.get(0).get("bookingId").asLong()).isEqualTo(bookingId);
-        assertThat(inbox.get(0).get("amount").decimalValue()).isEqualByComparingTo("52");
-        assertThat(call(get("/api/notifications/unread-count"), customer, null, 200).get("count").asLong()).isEqualTo(1);
 
-        // Someone else can't pay or read it
+        // Someone else can't read it
         String stranger = register("cust8@test.com", "CUSTOMER");
-        call(post("/api/bookings/" + bookingId + "/deposit"), stranger, """
-                {"method":"VISA"}""", 404);
         call(post("/api/notifications/" + inbox.get(0).get("id").asLong() + "/read"), stranger, null, 404);
-
-        JsonNode paid = call(post("/api/bookings/" + bookingId + "/deposit"), customer, """
-                {"method":"APPLE_PAY"}""", 200);
-        assertThat(paid.get("depositStatus").asText()).isEqualTo("PAID");
-        assertThat(paid.get("paymentMethod").asText()).isEqualTo("APPLE_PAY");
-        call(post("/api/bookings/" + bookingId + "/deposit"), customer, """
-                {"method":"APPLE_PAY"}""", 400);
 
         call(post("/api/notifications/read-all"), customer, null, 204);
         assertThat(call(get("/api/notifications/unread-count"), customer, null, 200).get("count").asLong()).isZero();
 
-        // Tomorrow 10:00 is more than 3 hours away: full refund
         JsonNode cancelled = call(post("/api/bookings/" + bookingId + "/cancel"), customer, null, 200);
         assertThat(cancelled.get("status").asText()).isEqualTo("CANCELLED");
-        assertThat(cancelled.get("depositStatus").asText()).isEqualTo("REFUNDED");
         assertThat(cancelled.get("cancellationFee").decimalValue()).isZero();
     }
 
     @Test
-    void shopCancelsOrNoShow_depositIsRefundedOrKept() throws Exception {
+    void shopCancelsOrNoShow_nothingIsChargedAndItCantBeReopened() throws Exception {
         String owner = verifiedOwner("owner3@test.com");
         String customer = register("cust9@test.com", "CUSTOMER");
         long shopId = call(post("/api/owner/shops"), owner, shopBody(), 201).get("id").asLong();
         long cutId = addService(owner, shopId, "HAIRCUT", 200);
         LocalDate tomorrow = openTomorrow(owner, shopId);
 
-        long first = confirmAndPay(owner, customer, bookingBody(shopId, cutId, tomorrow));
-        JsonNode byShop = call(patch("/api/owner/bookings/" + first + "/status"), owner, """
+        long first = confirmed(owner, customer, bookingBody(shopId, cutId, tomorrow));
+        call(patch("/api/owner/bookings/" + first + "/status"), owner, """
                 {"status":"CANCELLED"}""", 200);
-        assertThat(byShop.get("depositStatus").asText()).isEqualTo("REFUNDED");
         assertThat(call(get("/api/notifications"), customer, null, 200).get(0).get("type").asText())
                 .isEqualTo("BOOKING_CANCELLED_BY_SHOP");
 
-        long second = confirmAndPay(owner, customer, bookingBody(shopId, cutId, tomorrow));
+        long second = confirmed(owner, customer, bookingBody(shopId, cutId, tomorrow));
         JsonNode noShow = call(patch("/api/owner/bookings/" + second + "/status"), owner, """
                 {"status":"NO_SHOW"}""", 200);
-        assertThat(noShow.get("depositStatus").asText()).isEqualTo("FORFEITED");
-        assertThat(noShow.get("cancellationFee").decimalValue()).isEqualByComparingTo("27");
+        assertThat(noShow.get("cancellationFee").decimalValue()).isZero();
 
         // Finished bookings can't be reopened
         call(patch("/api/owner/bookings/" + second + "/status"), owner, """
@@ -235,12 +217,49 @@ class BookingFlowTest {
                 .forEach(r -> assertThat(r.get("id").asLong()).isNotEqualTo(unisex));
     }
 
-    private long confirmAndPay(String owner, String customer, String booking) throws Exception {
+    @Test
+    void contactLinks_haveTheBookingDetailsInBothLanguages() throws Exception {
+        String owner = verifiedOwner("owner-contact@test.com");
+        String customer = register("cust-contact@test.com", "CUSTOMER");
+        // A shop can't be saved without a valid mobile
+        call(post("/api/owner/shops"), owner, shopBody().replace("01012345678", "0223456789"), 400);
+        call(post("/api/owner/shops"), owner, shopBody().replace("\"phone\":\"01012345678\",", ""), 400);
+
+        JsonNode shop = call(post("/api/owner/shops"), owner, shopBody(), 201);
+        assertThat(shop.get("phone").asText()).isEqualTo("+201012345678");
+        long shopId = shop.get("id").asLong();
+        long cutId = addService(owner, shopId, "HAIRCUT", 200);
+        LocalDate tomorrow = openTomorrow(owner, shopId);
+
+        // Public, with and without what the customer picked
+        JsonNode general = call(get("/api/shops/" + shopId + "/contact"), null, null, 200);
+        assertThat(general.get("callUrl").asText()).isEqualTo("tel:+201012345678");
+        assertThat(general.get("message").asText()).doesNotContain("Service:").doesNotContain("Date:");
+        JsonNode picked = call(get("/api/shops/" + shopId + "/contact?serviceIds=" + cutId + "&start=" + tomorrow
+                + "T10:00:00"), null, null, 200);
+        assertThat(picked.get("message").asText()).contains("Service: HAIRCUT").contains("Time: 10:00 AM");
+
+        long id = call(post("/api/bookings"), customer, bookingBody(shopId, cutId, tomorrow), 201).get("id").asLong();
+        for (String lang : new String[]{"en", "ar"}) {
+            JsonNode c = call(get("/api/bookings/" + id + "/contact?lang=" + lang), customer, null, 200);
+            String message = c.get("message").asText();
+            assertThat(message).contains("HAIRCUT").contains(String.valueOf(id))
+                    .contains(lang.equals("ar") ? "الوقت: " : "Time: 10:00 AM");
+            String url = c.get("whatsappUrl").asText();
+            assertThat(url).startsWith("https://wa.me/201012345678?text=").doesNotContain("+").doesNotContain(" ");
+            assertThat(java.net.URLDecoder.decode(url.substring(url.indexOf("text=") + 5),
+                    java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(message);
+        }
+
+        // Only for the customer who booked
+        call(get("/api/bookings/" + id + "/contact"), register("cust-contact2@test.com", "CUSTOMER"), null, 404);
+        call(get("/api/bookings/" + id + "/contact"), null, null, 401);
+    }
+
+    private long confirmed(String owner, String customer, String booking) throws Exception {
         long id = call(post("/api/bookings"), customer, booking, 201).get("id").asLong();
         call(patch("/api/owner/bookings/" + id + "/status"), owner, """
                 {"status":"CONFIRMED"}""", 200);
-        call(post("/api/bookings/" + id + "/deposit"), customer, """
-                {"method":"WALLET"}""", 200);
         return id;
     }
 
@@ -324,7 +343,7 @@ class BookingFlowTest {
 
     private String shopBody() {
         return """
-                {"name":"We Care - Barber Workshop","shopType":"MEN","city":"Cairo",
+                {"name":"We Care - Barber Workshop","shopType":"MEN","phone":"01012345678","city":"Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""";
     }
 

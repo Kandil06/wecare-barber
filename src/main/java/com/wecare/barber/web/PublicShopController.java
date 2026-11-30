@@ -4,6 +4,7 @@ import com.wecare.barber.domain.ServiceCategory;
 import com.wecare.barber.domain.ShopType;
 import com.wecare.barber.dto.Dtos.*;
 import com.wecare.barber.service.BookingService;
+import com.wecare.barber.service.ContactService;
 import com.wecare.barber.service.SearchService;
 import com.wecare.barber.service.SearchService.Criteria;
 import com.wecare.barber.service.SearchService.Sort;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** Browsing without an account: search, shop page, free slots. */
@@ -22,8 +24,10 @@ public class PublicShopController {
 
     private final SearchService search;
     private final BookingService bookings;
+    private final ContactService contacts;
 
-    public PublicShopController(SearchService search, BookingService bookings) {
+    public PublicShopController(SearchService search, BookingService bookings, ContactService contacts) {
+        this.contacts = contacts;
         this.search = search;
         this.bookings = bookings;
     }
@@ -76,6 +80,19 @@ public class PublicShopController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void reportReview(@PathVariable Long reviewId) {
         bookings.reportReview(reviewId);
+    }
+
+    /**
+     * WhatsApp and call links with a ready-made message:
+     * /api/shops/1/contact?lang=ar&serviceIds=3,5&start=2026-12-01T10:00:00
+     * The services and start time are optional. The links are null when the shop has no valid mobile number.
+     */
+    @GetMapping("/{shopId}/contact")
+    public ContactResponse contact(@PathVariable Long shopId,
+                                   @RequestParam(required = false) List<Long> serviceIds,
+                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
+                                   @RequestParam(defaultValue = "en") String lang) {
+        return contacts.forShop(shopId, serviceIds, start, lang);
     }
 
     /** Free time slots: /api/shops/1/slots?date=2026-11-01&serviceIds=3,5 */

@@ -173,7 +173,7 @@ class PushNotificationsTest {
         String owner = registerOwner(ownerEmail);
         approve(ownerEmail);
         long shopId = call(post("/api/owner/shops"), owner, """
-                {"name":"Push Test Shop","shopType":"MEN","city":"Cairo","timeZone":"Africa/Cairo",
+                {"name":"Push Test Shop","shopType":"MEN","phone":"01012345678","city":"Cairo","timeZone":"Africa/Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""", 201).get("id").asLong();
         long cutId = call(post("/api/owner/shops/" + shopId + "/services"), owner, """
                 {"category":"HAIRCUT","name":"Cut","price":200,"durationMinutes":30}""", 201).get("id").asLong();

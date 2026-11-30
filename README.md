@@ -141,12 +141,12 @@ Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters) as environment variables
 
 A shop owner's shops are hidden from customers until the admin approves their ID. The owner uploads it from **My shop** (`GET/POST /api/owner/verification`, multipart: `idNumber`, `front`, optional `back`) and the admin reviews it in the **Admin** tab. Shops that existed before this feature stay hidden until their owner is verified.
 
-## Packages, deposits and the return policy
+## Packages, contact links and bookings
 
 * **Men's and women's packages** are the `MEN_PACKAGE` and `WOMEN_PACKAGE` categories. A men's shop can't add women's services or packages, and a women's shop can't add men's. A `UNISEX` shop can offer both. The app lists packages in their own section at the top of the shop page.
-* **Deposit:** when the barber confirms a booking, the customer gets a `DEPOSIT_DUE` notification asking them to pay `app.booking.deposit-percent` (20%) by Apple Pay, Visa or mobile wallet.
-* **Return policy:** the deposit is refunded only if the customer cancels at least `app.booking.free-cancellation-hours` (3) hours before the appointment. Later cancellations and no-shows are not refunded. If the shop cancels, the customer is always refunded.
-* **Payments:** dev uses a demo gateway that charges nothing (`app.payments.provider: demo`). To take real money, implement `PaymentGateway` for your provider (for example Paymob, which supports cards, Apple Pay and wallets in Egypt). Until you do, production shows customers that online payment isn't available.
+* **No payments in the app:** booking is free. Customers contact the barber directly, agree any deposit with them, and the barber confirms the booking in the app. Old bookings keep their fee records (Admin > Reports > Past payments). If an old fee is still `PAID` on a cancelled booking, refund it by hand.
+* **Contact links:** `GET /api/shops/{id}/contact` (public; optional `serviceIds` and `start`) and `GET /api/bookings/{id}/contact` (only for the customer who booked) return WhatsApp and call links. `lang=ar|en` sets the language of the ready-made message. Every shop needs a mobile number that matches `app.region.phone-prefix` and `app.region.mobile-pattern`.
+* **Cancelling:** customers are asked to cancel at least `app.booking.free-cancellation-hours` (3) hours before the appointment, and can only reschedule before then.
 * **Reviews:** a customer can rate each completed booking once, from 1 to 5 stars. Ratings show in search results, on the shop page and in the owner dashboard, and search can sort by `RATING`.
 * **Arabic:** the web app switches between English and Arabic (right-to-left) from the header or the Account page. All UI text is in `static/i18n.js`. Error messages from the server are still in English.
 

@@ -258,15 +258,18 @@ public final class Dtos {
     public record Slot(LocalDateTime start, LocalDateTime end, int freeChairs) {
     }
 
-    /** {@code bookingFee}: what the customer will pay online on top of {@code totalPrice} (0 when payments are off). */
     public record SlotsResponse(Long shopId, LocalDate date, int totalDurationMinutes, BigDecimal totalPrice,
-                                BigDecimal bookingFee, List<Slot> slots) {
+                                List<Slot> slots) {
     }
 
     public record CategoryResponse(ServiceCategory code, String name, ShopType audience, boolean isPackage) {
         public static CategoryResponse of(ServiceCategory c) {
             return new CategoryResponse(c, c.getDisplayName(), c.getAudience(), c.isPackage());
         }
+    }
+
+    /** The links are null when the shop has no valid mobile number. */
+    public record ContactResponse(String phone, String callUrl, String whatsappUrl, String message) {
     }
 
     // ---------- Bookings ----------
@@ -293,8 +296,6 @@ public final class Dtos {
                                   BigDecimal cancellationFee,
                                   /** The customer's star rating, or null if not reviewed yet. */
                                   Integer reviewRating,
-                                  /** Only on a deposit payment with a hosted-checkout provider: open this page to pay. */
-                                  String checkoutUrl,
                                   /** The customer may still move this booking to another time. */
                                   boolean canReschedule) {
         public static BookingResponse of(Booking b, int freeCancellationHours) {
@@ -310,22 +311,12 @@ public final class Dtos {
                     b.getDepositAmount(), b.getDepositStatus(), b.getPaymentMethod(),
                     b.getStartTime() == null ? null : b.getStartTime().minusHours(freeCancellationHours),
                     b.getCancellationFee(),
-                    b.getReview() == null ? null : b.getReview().getRating(), null, canReschedule);
-        }
-
-        public BookingResponse withCheckoutUrl(String url) {
-            return new BookingResponse(id, shopId, shopName, customerId, customerName, customerPhone, services,
-                    startTime, endTime, totalPrice, status, atHome, homeAddress, notes, depositAmount, depositStatus,
-                    paymentMethod, freeCancellationUntil, cancellationFee, reviewRating, url, canReschedule);
+                    b.getReview() == null ? null : b.getReview().getRating(), canReschedule);
         }
     }
 
     /** Move a booking to a new start time (shop local time); services, duration and price stay the same. */
     public record RescheduleBookingRequest(@NotNull @Future LocalDateTime startTime) {
-    }
-
-    /** method may be left out only with a payment-link provider (the customer picks how to pay on its page). */
-    public record PayDepositRequest(PaymentMethod method) {
     }
 
     public record ReviewRequest(@NotNull @Min(1) @Max(5) Integer rating, @Size(max = 2000) String comment) {

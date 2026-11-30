@@ -3,6 +3,7 @@ package com.wecare.barber.web;
 import com.wecare.barber.dto.Dtos.*;
 import com.wecare.barber.security.AuthUser;
 import com.wecare.barber.service.BookingService;
+import com.wecare.barber.service.ContactService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,8 +17,10 @@ import java.util.List;
 public class BookingController {
 
     private final BookingService bookings;
+    private final ContactService contacts;
 
-    public BookingController(BookingService bookings) {
+    public BookingController(BookingService bookings, ContactService contacts) {
+        this.contacts = contacts;
         this.bookings = bookings;
     }
 
@@ -44,11 +47,11 @@ public class BookingController {
         return bookings.reschedule(me, bookingId, req.startTime());
     }
 
-    /** Pay the deposit after the barber confirms. method = APPLE_PAY | VISA | WALLET */
-    @PostMapping("/{bookingId}/deposit")
-    public BookingResponse payDeposit(@AuthenticationPrincipal AuthUser me, @PathVariable Long bookingId,
-                                      @Valid @RequestBody PayDepositRequest req) {
-        return bookings.payDeposit(me, bookingId, req.method());
+    /** WhatsApp and call links to the booking's shop, with a ready-made message. lang = en | ar */
+    @GetMapping("/{bookingId}/contact")
+    public ContactResponse contact(@AuthenticationPrincipal AuthUser me, @PathVariable Long bookingId,
+                                   @RequestParam(defaultValue = "en") String lang) {
+        return contacts.forBooking(me, bookingId, lang);
     }
 
     /** Rate a completed booking (1-5 stars, optional comment). */

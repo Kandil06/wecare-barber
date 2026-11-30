@@ -221,12 +221,8 @@ html[dir="rtl"] .star-pick { justify-content: flex-end; }
 
 /* Deposit */
 .deposit { display: inline-block; font-size: .82rem; padding: 5px 12px; border-radius: var(--radius); background: var(--creme); color: var(--burgundy); margin-top: 4px; }
-.deposit.DUE { background: var(--burgundy); color: var(--creme); }
 .deposit.PAID, .deposit.REFUNDED { background: var(--sand); }
 .deposit.FORFEITED { background: transparent; border: 1px solid var(--muted); color: var(--muted); }
-.paymethods .btn.block { margin-top: 10px; }
-.paybtn.APPLE_PAY { background: #000; color: #fff; }
-.paybtn.WALLET { background: var(--dusty-pink); color: var(--burgundy); }
 
 /* Return policy */
 details.policy { margin-top: 12px; font-size: .88rem; color: var(--ink); }

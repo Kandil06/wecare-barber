@@ -113,14 +113,14 @@ class PrelaunchFixesTest {
     }
 
     @Test
-    void slots_showTheBookingFee_beforeBooking() throws Exception {
+    void slots_haveThePriceAndNoBookingFee() throws Exception {
         String owner = verifiedOwner("pl-owner4@test.com");
         long shopId = shop(owner);
         long cutId = addService(owner, shopId, 300);
         LocalDate day = openIn(owner, shopId, 1);
         JsonNode slots = call(get("/api/shops/" + shopId + "/slots?date=" + day + "&serviceIds=" + cutId), null, null, 200);
         assertThat(slots.get("totalPrice").decimalValue()).isEqualByComparingTo("300");
-        assertThat(slots.get("bookingFee").decimalValue()).isEqualByComparingTo("34");
+        assertThat(slots.has("bookingFee")).isFalse();
     }
 
     @Test
@@ -196,7 +196,7 @@ class PrelaunchFixesTest {
 
     private long shop(String owner) throws Exception {
         return call(post("/api/owner/shops"), owner, """
-                {"name":"Prelaunch Barber","shopType":"MEN","city":"Cairo",
+                {"name":"Prelaunch Barber","shopType":"MEN","phone":"01012345678","city":"Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""", 201).get("id").asLong();
     }
 

@@ -1,6 +1,43 @@
 # Next steps – We Care
 
-Last updated: 2026-11-20
+Last updated: 2026-11-30
+
+## No payments in the app, WhatsApp and call links (2026-11-30): built and tested locally, NOT deployed
+- Branch `claude/project-thread-fynzlg` (on top of `claude/project-thread-nr3kw3`). `./mvnw test`: 126 tests, 0 failures.
+  Also checked in a browser at phone size with the in-memory database. The Arabic check covered My appointments only.
+  Not checked with PostgreSQL or on a real phone.
+- Deleted: Paymob, the payment link, demo payments, the booking fee and the pay screens. This replaces the older
+  Paymob, payment-link and deposit notes below. Ignore their switch-on steps.
+- Customers contact the barber by WhatsApp or phone and agree any deposit directly. The app doesn't record it.
+  The barber still confirms each booking in the app, and unconfirmed bookings still expire after 12 hours or at
+  their start time, whichever comes first, even if the customer already sent the barber a deposit.
+- Shops need a valid +20 mobile number to be created or edited. Existing shops without one stay listed but show no
+  contact buttons, and their owner sees a warning in My shop.
+- The admin Contracts tab is hidden (its data and API are kept). The terms no longer mention the yearly contract.
+  The terms and privacy text changed, so have a lawyer read them.
+- No database tables or columns are dropped. Old fee records stay in Admin > Reports > Past payments, which only shows
+  for dates that have some. If a fee is still Paid but its booking is cancelled, refund it by hand in Paymob.
+  The app never marks it refunded.
+- Before deploying:
+  1. Check production for old fees. This only reads data:
+     ```
+     ssh root@2.31.136.164 "cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T db psql -U wecare -d wecare -c 'select status, deposit_status, count(*) from bookings group by 1, 2'"
+     ```
+     Sort out any DUE fees first: a Paymob payment finished after the deploy won't be recorded, because the webhook is gone.
+     Also check the Paymob dashboard for payments still in progress.
+  2. Back up the database:
+     ```
+     ssh root@2.31.136.164 "cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T db pg_dump -U wecare -d wecare -Fc > backups/wecare-before-no-payments.dump"
+     ```
+  3. Switch to this branch in the main folder, then run `deploy\publish.bat` from PowerShell:
+     ```
+     git fetch origin claude/project-thread-fynzlg
+     git switch claude/project-thread-fynzlg
+     deploy\publish.bat
+     ```
+  4. Afterwards, remove the unused `PAYMENT_*` and `PAYMOB_*` lines from `/opt/wecare/deploy/.env`. Keep the Paymob
+     account open until every old refund is done.
+- Phone apps get the new screens after `cd mobile; npm run sync` and a new store build (needs the Android SDK).
 
 ## Working-tree check (2026-11-20)
 - Committed: `.gitignore` now ignores `.ua/` (local Understand-Anything graph). `./mvnw test`: 133 tests, 0 failures.

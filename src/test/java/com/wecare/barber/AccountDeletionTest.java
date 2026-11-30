@@ -106,8 +106,6 @@ class AccountDeletionTest {
                 .get("id").asLong();
         call(patch("/api/owner/bookings/" + bookingId + "/status"), owner, """
                 {"status":"CONFIRMED"}""", 200);
-        call(post("/api/bookings/" + bookingId + "/deposit"), customer, """
-                {"method":"WALLET"}""", 200);
         call(put("/api/favorites/" + shopId), customer, null, 204);
 
         call(post("/api/auth/delete-account"), owner, """
@@ -120,7 +118,7 @@ class AccountDeletionTest {
 
         JsonNode mine = call(get("/api/bookings/mine"), customer, null, 200);
         assertThat(mine.get(0).get("status").asText()).isEqualTo("CANCELLED");
-        assertThat(mine.get(0).get("depositStatus").asText()).isEqualTo("REFUNDED");
+        assertThat(mine.get(0).get("depositStatus").asText()).isEqualTo("VOID");
         JsonNode inbox = call(get("/api/notifications"), customer, null, 200);
         assertThat(inbox).anySatisfy(n -> assertThat(n.get("type").asText()).isEqualTo("BOOKING_CANCELLED_BY_SHOP"));
     }
@@ -169,7 +167,7 @@ class AccountDeletionTest {
 
     private String shopBody() {
         return """
-                {"name":"Deletion Test Shop","shopType":"MEN","city":"Cairo",
+                {"name":"Deletion Test Shop","shopType":"MEN","phone":"01012345678","city":"Cairo",
                  "latitude":30.0444,"longitude":31.2357,"chairs":1}""";
     }
 
