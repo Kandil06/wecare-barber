@@ -1,0 +1,10 @@
+# These run on the Linux server or in Docker, so they need Linux line endings even when checked out on Windows.
+*.sh text eol=lf
+mvnw text eol=lf
+Dockerfile text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/docker-compose.prod.yml text eol=lf
+deploy/.env.example text eol=lf
+.mvn/wrapper/maven-wrapper.properties text eol=lf
+.dockerignore text eol=lf
+*.bat text eol=crlf

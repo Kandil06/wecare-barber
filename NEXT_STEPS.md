@@ -2,7 +2,7 @@
 
 Last updated: 2026-11-30
 
-## No payments in the app, WhatsApp and call links (2026-11-30): built and tested locally, NOT deployed
+## No payments in the app, WhatsApp and call links (2026-11-30): DEPLOYED to wecareworkshop.com
 - Branch `claude/project-thread-fynzlg` (on top of `claude/project-thread-nr3kw3`). `./mvnw test`: 126 tests, 0 failures.
   Also checked in a browser at phone size with the in-memory database. The Arabic check covered My appointments only.
   Not checked with PostgreSQL or on a real phone.
@@ -18,25 +18,31 @@ Last updated: 2026-11-30
 - No database tables or columns are dropped. Old fee records stay in Admin > Reports > Past payments, which only shows
   for dates that have some. If a fee is still Paid but its booking is cancelled, refund it by hand in Paymob.
   The app never marks it refunded.
-- Before deploying:
-  1. Check production for old fees. This only reads data:
-     ```
-     ssh root@2.31.136.164 "cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T db psql -U wecare -d wecare -c 'select status, deposit_status, count(*) from bookings group by 1, 2'"
-     ```
-     Sort out any DUE fees first: a Paymob payment finished after the deploy won't be recorded, because the webhook is gone.
-     Also check the Paymob dashboard for payments still in progress.
-  2. Back up the database:
-     ```
-     ssh root@2.31.136.164 "cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env exec -T db pg_dump -U wecare -d wecare -Fc > backups/wecare-before-no-payments.dump"
-     ```
-  3. Switch to this branch in the main folder, then run `deploy\publish.bat` from PowerShell:
-     ```
-     git fetch origin claude/project-thread-fynzlg
-     git switch claude/project-thread-fynzlg
-     deploy\publish.bat
-     ```
-  4. Afterwards, remove the unused `PAYMENT_*` and `PAYMOB_*` lines from `/opt/wecare/deploy/.env`. Keep the Paymob
-     account open until every old refund is done.
+- Deployed 2026-11-30 at 02:44 (Cairo). Before the deploy, the live database had no bookings, booking fees or Paymob
+  checkouts. Afterwards: the app is healthy with no errors, payments are off, and the contact code is live. Contact
+  buttons haven't been tried on a live shop because there are no shops yet.
+- The first attempt stopped before restarting the app: Windows line endings broke `server-deploy.sh`. The site stayed
+  up. The new `.gitattributes` keeps Linux line endings. Deploy from a fresh clone of this branch. Files already in
+  an older folder keep their Windows line endings, even after switching to this branch, until they're checked out
+  again. Check before deploying (all must show `w/lf`):
+  ```
+  git ls-files --eol deploy/*.sh mvnw Dockerfile deploy/Caddyfile
+  ```
+- Database backup: `/opt/wecare/backups/wecare-before-no-payments-2026-11-30_0242.dump`
+- Previous app version, if you need to go back (this turns Paymob back on only if the `PAYMENT_*` and `PAYMOB_*`
+  settings are also put back in `docker-compose.prod.yml`; without them it runs with payments off):
+  ```
+  ssh root@2.31.136.164 "docker tag wecare-app:before-no-payments wecare-app:latest && cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --no-build app"
+  ```
+- Optional: the server's `/opt/wecare/deploy/.env` still has unused `PAYMENT_PROVIDER` and `PAYMOB_*` lines. The app
+  no longer gets them, so they can be removed.
+- No shops on the live site: there are no barber accounts, shops or IDs waiting for approval (5 customers, 1 admin,
+  1 moderator). Each barber signs up with their own location and ID, you approve the ID in Admin > Waiting, then the
+  barber adds their shop, services and +20 mobile.
+- Android build, not started. Missing: the Android SDK (platform 36, build tools, licences accepted), JDK 21 (this PC
+  has JDK 26, which Gradle 8.14.3 doesn't support), an upload keystore (none found in the project; keep it out of git
+  and back it up), and real AdMob app IDs (`mobile/app.config.json` has Google's test IDs).
+  For the Play Store, you also need a Play Console account. iOS needs a Mac with Xcode and an Apple developer account.
 - Phone apps get the new screens after `cd mobile; npm run sync` and a new store build (needs the Android SDK).
 
 ## Working-tree check (2026-11-20)
