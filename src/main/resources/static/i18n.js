@@ -19,8 +19,8 @@ const I18N = {
 
     todayHours: "Today {open}–{close}", closedToday: "Closed today", chairs: "{n} chairs",
     homeServiceFee: "Home service +{fee}", call: "Call", whatsapp: "WhatsApp",
-    contactHint: "Contact the barber to arrange any deposit. Your booking is only confirmed once the barber confirms it in the app.",
-    contactConfirmed: "The barber confirmed your booking. Contact them if you need anything.",
+    contactHint: "Don't send a deposit yet. Wait until the barber accepts your booking in the app. You can contact them with any questions.",
+    contactConfirmed: "The barber accepted your booking. Contact them to ask if a deposit is needed, and send it directly to them.",
     noContact: "This shop hasn't added a valid phone number yet.",
     phoneHint: "Customers use this mobile number to call you or message you on WhatsApp.",
     phoneInvalid: "Your shop needs a valid mobile number, so customers can contact you.",
@@ -58,7 +58,7 @@ const I18N = {
     n_BOOKING_REMINDER: "Reminder: your appointment at {shop} is on {when}.",
 
     policyTitle: "Booking policy",
-    policyText: "There is no payment in the app. You deal with the barber directly: agree any deposit with them on WhatsApp or by phone, and pay them directly. The barber must still confirm your booking in the app. Any deposit refund is between you and the barber. Please cancel at least {hours} hours before your appointment if you can't make it. If you don't show up, or arrive more than 10 minutes late, you lose the booking.",
+    policyText: "There is no payment in the app. The barber must accept your booking in the app first. After that, contact them on WhatsApp or by phone to ask if a deposit is needed, and send it directly to them. Don't send a deposit before the barber accepts. Any deposit refund is between you and the barber. Please cancel at least {hours} hours before your appointment if you can't make it. If you don't show up, or arrive more than 10 minutes late, you lose the booking.",
 
     signedIn: "Signed in", logout: "Log out", language: "Language",
     login: "Log in", register: "Register", iAm: "I am a", customer: "Customer", owner: "Barber / salon owner",
@@ -91,7 +91,7 @@ const I18N = {
     n_VERIFICATION_APPROVED: "Your account is approved. You can now add your shop and take bookings.",
     n_VERIFICATION_REJECTED: "Your ID was not accepted: {note}. Please send it again.",
     n_BOOKING_RESCHEDULED: "A customer moved their booking at {shop} to {when}.",
-    n_BOOKING_CONFIRMED: "{shop} confirmed your booking on {when}. See you then!",
+    n_BOOKING_CONFIRMED: "{shop} confirmed your booking on {when}. Contact them to ask if a deposit is needed.",
     n_NEW_BOOKING: "New booking at {shop} on {when}. Open your dashboard to confirm it.",
     n_BOOKING_EXPIRED: "{shop} didn't confirm your booking on {when} in time, so it was cancelled. Please choose another time or shop.",
     changeTime: "Change time", pickNewTime: "Pick a new time", confirmNewTime: "Move my booking",
@@ -201,8 +201,8 @@ const I18N = {
 
     todayHours: "اليوم {open}–{close}", closedToday: "مغلق اليوم", chairs: "{n} كراسي",
     homeServiceFee: "خدمة منزلية +{fee}", call: "اتصال", whatsapp: "واتساب",
-    contactHint: "تواصل مع الحلاق للاتفاق على أي عربون. لا يصبح حجزك مؤكدًا إلا بعد أن يؤكده الحلاق في التطبيق.",
-    contactConfirmed: "أكّد الحلاق حجزك. تواصل معه إذا احتجت أي شيء.",
+    contactHint: "لا ترسل أي عربون الآن. انتظر حتى يقبل الحلاق حجزك في التطبيق. يمكنك التواصل معه إذا كان لديك أي سؤال.",
+    contactConfirmed: "قبل الحلاق حجزك. تواصل معه لتعرف إذا كان العربون مطلوبًا، وأرسله إليه مباشرة.",
     noContact: "لم يضف هذا المحل رقم موبايل صحيحًا بعد.",
     phoneHint: "يستخدم العملاء هذا الرقم للاتصال بك أو مراسلتك على واتساب.",
     phoneInvalid: "يحتاج محلك إلى رقم موبايل صحيح حتى يتمكن العملاء من التواصل معك.",
@@ -240,7 +240,7 @@ const I18N = {
     n_BOOKING_REMINDER: "تذكير: موعدك في {shop} يوم {when}.",
 
     policyTitle: "سياسة الحجز",
-    policyText: "لا يوجد دفع داخل التطبيق. تتعامل مع الحلاق مباشرة: اتفق معه على أي عربون عبر واتساب أو بالهاتف، وادفع له مباشرة. يجب أن يؤكد الحلاق حجزك في التطبيق. واسترداد أي عربون يكون بينك وبين الحلاق. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور. وإذا لم تحضر، أو وصلت بعد موعدك بأكثر من 10 دقائق، يُلغى حجزك.",
+    policyText: "لا يوجد دفع داخل التطبيق. يجب أن يقبل الحلاق حجزك في التطبيق أولًا. بعد ذلك تواصل معه عبر واتساب أو بالهاتف لتعرف إذا كان العربون مطلوبًا، وأرسله إليه مباشرة. لا ترسل أي عربون قبل أن يقبل الحلاق. واسترداد أي عربون يكون بينك وبين الحلاق. يُرجى الإلغاء قبل موعدك بـ {hours} ساعات على الأقل إذا لم تتمكن من الحضور. وإذا لم تحضر، أو وصلت بعد موعدك بأكثر من 10 دقائق، يُلغى حجزك.",
 
     signedIn: "تم تسجيل الدخول", logout: "تسجيل الخروج", language: "اللغة",
     login: "تسجيل الدخول", register: "حساب جديد", iAm: "أنا", customer: "عميل", owner: "صاحب محل حلاقة / صالون",
@@ -273,7 +273,7 @@ const I18N = {
     n_VERIFICATION_APPROVED: "تمت الموافقة على حسابك. يمكنك الآن إضافة محلك واستقبال الحجوزات.",
     n_VERIFICATION_REJECTED: "لم يتم قبول بطاقتك: {note}. يُرجى إرسالها مرة أخرى.",
     n_BOOKING_RESCHEDULED: "غيّر أحد العملاء موعد حجزه في {shop} إلى {when}.",
-    n_BOOKING_CONFIRMED: "أكّد {shop} حجزك يوم {when}. في انتظارك!",
+    n_BOOKING_CONFIRMED: "أكّد {shop} حجزك يوم {when}. تواصل معهم لتعرف إذا كان العربون مطلوبًا.",
     n_NEW_BOOKING: "حجز جديد في {shop} يوم {when}. افتح لوحة التحكم لتأكيده.",
     n_BOOKING_EXPIRED: "لم يؤكد {shop} حجزك يوم {when} في الوقت المناسب، فتم إلغاؤه. يُرجى اختيار موعد أو محل آخر.",
     changeTime: "تغيير الموعد", pickNewTime: "اختر موعدًا جديدًا", confirmNewTime: "انقل حجزي",

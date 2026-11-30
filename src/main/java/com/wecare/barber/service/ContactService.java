@@ -1,6 +1,7 @@
 package com.wecare.barber.service;
 
 import com.wecare.barber.domain.Booking;
+import com.wecare.barber.domain.BookingStatus;
 import com.wecare.barber.domain.ServiceOffering;
 import com.wecare.barber.domain.Shop;
 import com.wecare.barber.dto.Dtos.ContactResponse;
@@ -48,7 +49,7 @@ public class ContactService {
         List<ServiceOffering> chosen = serviceIds == null || serviceIds.isEmpty() ? List.of()
                 : offerings.findByShopIdAndIdIn(shopId, new LinkedHashSet<>(serviceIds)).stream()
                         .filter(ServiceOffering::isActive).toList();
-        return contact(shop, null, chosen, start, lang);
+        return contact(shop, null, false, chosen, start, lang);
     }
 
     /** Only for the customer who made the booking. */
@@ -56,13 +57,14 @@ public class ContactService {
         Booking b = bookings.findById(bookingId)
                 .filter(x -> x.getCustomer().getId().equals(caller.id()))
                 .orElseThrow(() -> ApiException.notFound("Booking"));
-        return contact(b.getShop(), b.getId(), b.getServices(), b.getStartTime(), lang);
+        return contact(b.getShop(), b.getId(), b.getStatus() == BookingStatus.CONFIRMED, b.getServices(),
+                b.getStartTime(), lang);
     }
 
-    private ContactResponse contact(Shop shop, Long bookingId, Collection<ServiceOffering> services,
+    private ContactResponse contact(Shop shop, Long bookingId, boolean accepted, Collection<ServiceOffering> services,
                                     LocalDateTime start, String lang) {
         boolean ar = lang != null && lang.toLowerCase(Locale.ROOT).startsWith("ar");
-        String message = message(shop.getName(), bookingId, services, start, ar);
+        String message = message(shop.getName(), bookingId, accepted, services, start, ar);
         // Shops saved before the number was checked may have none, or an invalid one: then there are no links.
         return phones.mobile(shop.getPhone())
                 .map(p -> new ContactResponse(p, "tel:" + p, "https://wa.me/" + p.substring(1) + "?text="
@@ -70,7 +72,7 @@ public class ContactService {
                 .orElseGet(() -> new ContactResponse(null, null, null, message));
     }
 
-    private static String message(String shop, Long bookingId, Collection<ServiceOffering> services,
+    private static String message(String shop, Long bookingId, boolean accepted, Collection<ServiceOffering> services,
                                   LocalDateTime start, boolean ar) {
         StringBuilder m = new StringBuilder();
         if (bookingId != null) {
@@ -90,6 +92,11 @@ public class ContactService {
                     .append(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale).format(start))
                     .append(ar ? "\nالوقت: " : "\nTime: ")
                     .append(DateTimeFormatter.ofPattern("h:mm a", locale).format(start));
+        }
+        // The deposit is sent only after the barber accepts, so it isn't mentioned before that.
+        if (accepted) {
+            m.append(ar ? "\nشكرًا لقبول الحجز. هل يوجد عربون؟ وكيف أرسله؟"
+                    : "\nThanks for accepting my booking. Is there a deposit, and how do I send it?");
         }
         return m.toString();
     }

@@ -8,9 +8,9 @@ Last updated: 2026-11-30
   Not checked with PostgreSQL or on a real phone.
 - Deleted: Paymob, the payment link, demo payments, the booking fee and the pay screens. This replaces the older
   Paymob, payment-link and deposit notes below. Ignore their switch-on steps.
-- Customers contact the barber by WhatsApp or phone and agree any deposit directly. The app doesn't record it.
-  The barber still confirms each booking in the app, and unconfirmed bookings still expire after 12 hours or at
-  their start time, whichever comes first, even if the customer already sent the barber a deposit.
+- The barber accepts the booking in the app first. After that, the customer contacts them by WhatsApp or phone and
+  sends any deposit directly to them. The app tells customers not to send one earlier, and doesn't record deposits.
+  Bookings the barber doesn't accept still expire after 12 hours or at their start time, whichever comes first.
 - Shops need a valid +20 mobile number to be created or edited. Existing shops without one stay listed but show no
   contact buttons, and their owner sees a warning in My shop.
 - The admin Contracts tab is hidden (its data and API are kept). The terms no longer mention the yearly contract.

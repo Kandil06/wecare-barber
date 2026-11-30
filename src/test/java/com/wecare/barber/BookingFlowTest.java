@@ -251,6 +251,18 @@ class BookingFlowTest {
                     java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(message);
         }
 
+        // The message asks about the deposit only after the barber accepts
+        assertThat(call(get("/api/bookings/" + id + "/contact"), customer, null, 200).get("message").asText())
+                .doesNotContain("deposit");
+        assertThat(call(get("/api/bookings/" + id + "/contact?lang=ar"), customer, null, 200).get("message").asText())
+                .doesNotContain("عربون");
+        call(patch("/api/owner/bookings/" + id + "/status"), owner, """
+                {"status":"CONFIRMED"}""", 200);
+        assertThat(call(get("/api/bookings/" + id + "/contact"), customer, null, 200).get("message").asText())
+                .contains("deposit");
+        assertThat(call(get("/api/bookings/" + id + "/contact?lang=ar"), customer, null, 200).get("message").asText())
+                .contains("عربون");
+
         // Only for the customer who booked
         call(get("/api/bookings/" + id + "/contact"), register("cust-contact2@test.com", "CUSTOMER"), null, 404);
         call(get("/api/bookings/" + id + "/contact"), null, null, 401);

@@ -92,7 +92,7 @@ Send `Authorization: Bearer <token>` for any endpoint that requires login.
 | POST | `/api/bookings` | `{shopId, serviceIds:[..], startTime:"2026-11-01T10:00:00", atHome, homeAddress, homeLatitude, homeLongitude, notes}` |
 | GET | `/api/bookings/mine` | |
 | POST | `/api/bookings/{id}/cancel` | |
-| POST | `/api/bookings/{id}/deposit` | `{method: APPLE_PAY\|VISA\|WALLET}`. Allowed once the barber has confirmed |
+| GET | `/api/bookings/{id}/contact` | `?lang=ar\|en`. WhatsApp and call links to the shop |
 | POST | `/api/bookings/{id}/review` | `{rating: 1-5, comment}`. One per completed booking |
 | GET | `/api/notifications` | Inbox. Also `GET /unread-count`, `POST /{id}/read`, `POST /read-all` |
 
@@ -144,7 +144,7 @@ A shop owner's shops are hidden from customers until the admin approves their ID
 ## Packages, contact links and bookings
 
 * **Men's and women's packages** are the `MEN_PACKAGE` and `WOMEN_PACKAGE` categories. A men's shop can't add women's services or packages, and a women's shop can't add men's. A `UNISEX` shop can offer both. The app lists packages in their own section at the top of the shop page.
-* **No payments in the app:** booking is free. Customers contact the barber directly, agree any deposit with them, and the barber confirms the booking in the app. Old bookings keep their fee records (Admin > Reports > Past payments). If an old fee is still `PAID` on a cancelled booking, refund it by hand.
+* **No payments in the app:** booking is free. The barber confirms the booking in the app first. After that, the customer contacts them and sends any deposit directly to them. Old bookings keep their fee records (Admin > Reports > Past payments). If an old fee is still `PAID` on a cancelled booking, refund it by hand.
 * **Contact links:** `GET /api/shops/{id}/contact` (public; optional `serviceIds` and `start`) and `GET /api/bookings/{id}/contact` (only for the customer who booked) return WhatsApp and call links. `lang=ar|en` sets the language of the ready-made message. Every shop needs a mobile number that matches `app.region.phone-prefix` and `app.region.mobile-pattern`.
 * **Cancelling:** customers are asked to cancel at least `app.booking.free-cancellation-hours` (3) hours before the appointment, and can only reschedule before then.
 * **Reviews:** a customer can rate each completed booking once, from 1 to 5 stars. Ratings show in search results, on the shop page and in the owner dashboard, and search can sort by `RATING`.

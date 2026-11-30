@@ -55,7 +55,7 @@ public class PushMessages {
             case VERIFICATION_REJECTED -> text("ID not accepted", "Your ID was not accepted: {note}. Please send it again.", v);
             case BOOKING_REMINDER -> text("Appointment reminder", "Your appointment at {shop} is on {when}.", v);
             case BOOKING_RESCHEDULED -> text("Booking moved", "A customer moved their booking at {shop} to {when}.", v);
-            case BOOKING_CONFIRMED -> text("Booking confirmed", "{shop} confirmed your booking on {when}. See you then!", v);
+            case BOOKING_CONFIRMED -> text("Booking confirmed", "{shop} confirmed your booking on {when}. Contact them to ask if a deposit is needed.", v);
             case NEW_BOOKING -> text("New booking", "New booking at {shop} on {when}. Open your dashboard to confirm it.", v);
             case BOOKING_EXPIRED -> text("Booking not confirmed", "{shop} didn't confirm your booking on {when} in time, so it was cancelled. Please choose another time or shop.", v);
             default -> text("We Care", "You have a new notification.", v);
@@ -77,7 +77,7 @@ public class PushMessages {
             case VERIFICATION_REJECTED -> text("لم يتم قبول البطاقة", "لم يتم قبول بطاقتك: {note}. يُرجى إرسالها مرة أخرى.", v);
             case BOOKING_REMINDER -> text("تذكير بموعدك", "موعدك في {shop} يوم {when}.", v);
             case BOOKING_RESCHEDULED -> text("تم تغيير موعد حجز", "غيّر عميل موعد حجزه في {shop} إلى {when}.", v);
-            case BOOKING_CONFIRMED -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}. في انتظارك!", v);
+            case BOOKING_CONFIRMED -> text("تم تأكيد الحجز", "أكّد {shop} حجزك يوم {when}. تواصل معهم لتعرف إذا كان العربون مطلوبًا.", v);
             case NEW_BOOKING -> text("حجز جديد", "حجز جديد في {shop} يوم {when}. افتح لوحة التحكم لتأكيده.", v);
             case BOOKING_EXPIRED -> text("لم يتم تأكيد الحجز", "لم يؤكد {shop} حجزك يوم {when} في الوقت المناسب، فتم إلغاؤه. يُرجى اختيار موعد أو محل آخر.", v);
             default -> text("We Care", "لديك إشعار جديد.", v);
