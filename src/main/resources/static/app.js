@@ -282,7 +282,6 @@ async function search(userInitiated) {
   for (const k of ["category", "minPrice", "maxPrice", "shopType", "date"]) if (f[k]) q.set(k, f[k]);
   try {
     const list = await api("/api/shops/search?" + q);
-    if (userInitiated) { state.searches++; nativeAds.afterSearch(state.searches); }
     el.innerHTML = `<h2>${list.length === 1 ? t("oneShopNearby") : t("shopsNearby", { n: list.length })}</h2>` + (list.length ? list.map(s => `
       <div class="card clickable" data-shop="${s.id}">
         <div class="row between">
@@ -1786,7 +1785,6 @@ function shopForm(shop) {
 }
 
 // ---------- Ads ----------
-// Inside the iOS / Android app: real Google AdMob ads via @capacitor-community/admob.
 // On the web: a "featured shop" house ad in the same spot.
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
@@ -1841,55 +1839,10 @@ const nativePush = {
   },
 };
 
-const nativeAds = {
-  cfg: null,
-  ready: false,
-  plugin() { return window.Capacitor?.Plugins?.AdMob; },
-  platform() { return window.Capacitor.getPlatform(); }, // "ios" | "android"
-
-  async init(cfg) {
-    const AdMob = this.plugin();
-    if (!AdMob || !cfg.enabled) return;
-    this.cfg = cfg;
-    try {
-      await AdMob.initialize({});
-      if (this.platform() === "ios") {
-        // Apple requires asking before using the advertising ID (App Tracking Transparency).
-        const { status } = await AdMob.trackingAuthorizationStatus();
-        if (status === "notDetermined") await AdMob.requestTrackingAuthorization();
-      }
-      const ios = this.platform() === "ios";
-      await AdMob.showBanner({
-        adId: ios ? cfg.iosBannerId : cfg.androidBannerId,
-        adSize: "ADAPTIVE_BANNER",
-        position: "BOTTOM_CENTER",
-        margin: 64, // sits above the bottom navigation bar
-      });
-      document.body.classList.add("has-native-banner");
-      this.ready = true;
-      this.prepareInterstitial();
-    } catch (e) { console.warn("AdMob init failed", e); }
-  },
-
-  async prepareInterstitial() {
-    const ios = this.platform() === "ios";
-    try { await this.plugin().prepareInterstitial({ adId: ios ? this.cfg.iosInterstitialId : this.cfg.androidInterstitialId }); }
-    catch (e) { console.warn("Interstitial not loaded", e); }
-  },
-
-  /** Full-screen ad every N searches (N comes from the server, so it can be tuned without an app update). */
-  async afterSearch(count) {
-    if (!this.ready || !this.cfg.interstitialEveryNSearches || count % this.cfg.interstitialEveryNSearches !== 0) return;
-    try { await this.plugin().showInterstitial(); } catch { /* not loaded yet */ }
-    this.prepareInterstitial();
-  },
-};
-
 async function loadAd() {
   try {
     const cfg = await api("/api/config/ads");
-    if (!cfg.enabled) return;
-    if (isNative()) return nativeAds.init(cfg);
+    if (!cfg.enabled || isNative()) return; // the phone apps have no ads
     const ad = document.getElementById("ad");
     const featured = await api(`/api/shops/featured?lat=${REGION.defaultLat}&lng=${REGION.defaultLng}&limit=1`);
     ad.innerHTML = featured.length

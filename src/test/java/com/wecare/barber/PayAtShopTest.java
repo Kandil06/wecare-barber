@@ -35,6 +35,8 @@ class PayAtShopTest {
     void confirmedBookingHasNothingToPay() throws Exception {
         assertThat(call(get("/api/config/app"), null, null, 200).get("paymentsEnabled").asBoolean()).isFalse();
 
+        assertThat(call(get("/api/config/ads"), null, null, 200).get("enabled").asBoolean()).isFalse();
+
         String owner = register("pas-owner@test.com", "SHOP_OWNER");
         String admin = call(post("/api/auth/login"), null, """
                 {"identifier":"admin@wecare.app","password":"password123"}""", 200).get("token").asText();

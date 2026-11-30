@@ -5,7 +5,7 @@ Spring Boot 3.5 REST API for a barber and salon booking app. The iOS and Android
 * Barbers and salon owners register their shop under their own name or brand, with a map location.
 * Owners add their services, each with its own price and **expected duration**, and set their opening hours and number of chairs.
 * Customers search by location, service category, budget (min/max price), shop type (men / women / unisex) and home service, then pick a **free slot** and book it.
-* Ads: AdMob unit IDs come from `/api/config/ads`. Paid "Sponsored" shops are listed first in search and in `/api/shops/featured`.
+* Ads are off (`app.ads.enabled`, env `ADS_ENABLED`). The phone apps have no AdMob. "Featured" shops (picked by the admin, not paid ads) are listed first in search and in `/api/shops/featured`.
 
 ## Web app and theme
 
@@ -60,7 +60,6 @@ docker run -p 8080:8080 \
 
 Before going to production:
 
-* Replace the AdMob **test** IDs in `application.yml` with your real IDs.
 * Set a strong `APP_JWT_SECRET`.
 * Serve the API over HTTPS.
 
@@ -84,7 +83,7 @@ Send `Authorization: Bearer <token>` for any endpoint that requires login.
 | GET | `/api/shops/{id}` | Shop page with services and opening hours |
 | GET | `/api/shops/{id}/reviews` | Ratings and comments, newest first |
 | GET | `/api/shops/{id}/slots?date=2026-11-01&serviceIds=1,4&atHome=false` | Free start times. The total duration is the sum of the chosen services' durations. |
-| GET | `/api/config/ads` | AdMob unit IDs |
+| GET | `/api/config/ads` | Whether ads are on (off) |
 
 ### Customer
 | Method | Path | Body |

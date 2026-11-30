@@ -6,7 +6,7 @@ const I18N = {
     navExplore: "Explore", navBookings: "Bookings", navOwner: "My shop", navAccount: "Account", navAdmin: "Admin",
     langSwitch: "عربي", guest: "Guest", loading: "Loading…",
 
-    featured: "Featured", noFeatured: "No featured shops yet.", sponsored: "Sponsored", from: "from",
+    featured: "Featured", noFeatured: "No featured shops yet.", sponsored: "Featured", from: "from",
     findSlot: "Find your slot", all: "All", packages: "Packages",
     service: "Service", anyService: "Any service", minBudget: "Min budget", maxBudget: "Max budget", any: "Any",
     date: "Date", within: "Within", sortBy: "Sort by",
@@ -85,7 +85,7 @@ const I18N = {
     useLocation: "📍 Use my current location", slotStep: "Slot step (min)", timeZone: "Time zone",
     offerHome: "We offer home service", homeFee: "Home visit fee", area: "Area (km)", save: "Save", back: "Back",
     saved: "Saved", shopRegistered: "Shop registered — now send your ID and add your services", locationDemo: "Location unavailable — using demo location",
-    adYourAd: "Your ad here · AdMob banner in the mobile app", adBook: "{shop} — book from {price} →",
+    adYourAd: "Your ad here", adBook: "{shop} — book from {price} →",
 
     n_VERIFICATION_SUBMITTED: "{note} sent their ID for review.",
     n_VERIFICATION_APPROVED: "Your account is approved. You can now add your shop and take bookings.",
@@ -188,7 +188,7 @@ const I18N = {
     navExplore: "استكشف", navBookings: "حجوزاتي", navOwner: "محلي", navAccount: "حسابي", navAdmin: "الإدارة",
     langSwitch: "EN", guest: "زائر", loading: "جارٍ التحميل…",
 
-    featured: "مميز", noFeatured: "لا توجد محلات مميزة حتى الآن.", sponsored: "إعلان", from: "يبدأ من",
+    featured: "مميز", noFeatured: "لا توجد محلات مميزة حتى الآن.", sponsored: "مميز", from: "يبدأ من",
     findSlot: "ابحث عن موعدك", all: "الكل", packages: "الباقات",
     service: "الخدمة", anyService: "أي خدمة", minBudget: "أقل سعر", maxBudget: "أعلى سعر", any: "أي",
     date: "التاريخ", within: "في نطاق", sortBy: "ترتيب حسب",
@@ -267,7 +267,7 @@ const I18N = {
     useLocation: "📍 استخدم موقعي الحالي", slotStep: "الفاصل بين المواعيد (دقيقة)", timeZone: "المنطقة الزمنية",
     offerHome: "نقدّم خدمة منزلية", homeFee: "رسوم الزيارة المنزلية", area: "النطاق (كم)", save: "حفظ", back: "رجوع",
     saved: "تم الحفظ", shopRegistered: "تم تسجيل المحل — أرسل صورة بطاقتك وأضف خدماتك", locationDemo: "الموقع غير متاح — نستخدم موقعًا تجريبيًا",
-    adYourAd: "إعلانك هنا · إعلانات AdMob في تطبيق الموبايل", adBook: "{shop} — احجز بدءًا من {price} ←",
+    adYourAd: "إعلانك هنا", adBook: "{shop} — احجز بدءًا من {price} ←",
 
     n_VERIFICATION_SUBMITTED: "أرسل {note} بطاقته للمراجعة.",
     n_VERIFICATION_APPROVED: "تمت الموافقة على حسابك. يمكنك الآن إضافة محلك واستقبال الحجوزات.",

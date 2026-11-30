@@ -159,7 +159,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--dusty-pink); box
 
 .empty { text-align: center; padding: 36px 16px; color: var(--muted); }
 
-/* Ad banner (AdMob in the native apps; placeholder on web) */
+/* Website ad bar (off by default) */
 .ad {
   position: fixed; left: 0; right: 0; bottom: 64px;
   max-width: 560px; margin: 0 auto;
@@ -172,8 +172,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--dusty-pink); box
 }
 .ad b { letter-spacing: .2em; font-size: .62rem; margin-inline-end: 6px; }
 
-/* Native AdMob banner (~60px) sits above the nav; keep content clear of it */
-body.has-native-banner .app { padding-bottom: 160px; }
 
 /* Safe areas (iPhone notch / home indicator) */
 .top { padding-top: calc(22px + env(safe-area-inset-top)); }

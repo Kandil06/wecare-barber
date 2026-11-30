@@ -2,13 +2,7 @@
   "appId": "com.wecare.barber",
   "appName": "We Care",
   "apiBaseUrl": "https://wecareworkshop.com",
-  "admob": {
-    "_comment": "AdMob APP IDs (contain '~'). These are Google's TEST app IDs; replace with yours from admob.google.com > Apps > App settings. Ad UNIT IDs (contain '/') live on the server: app.ads.* in application.yml.",
-    "iosAppId": "ca-app-pub-3940256099942544~1458002511",
-    "androidAppId": "ca-app-pub-3940256099942544~3347511713"
-  },
   "permissions": {
-    "trackingMessage": "We use this to show ads that are more relevant to you. You can still use We Care if you say no.",
     "locationMessage": "We Care uses your location to find barbers and salons near you.",
     "cameraMessage": "Shop owners can take a photo of their ID to verify their shop.",
     "photoLibraryMessage": "Shop owners can choose a photo of their ID to verify their shop."

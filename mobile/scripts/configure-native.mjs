@@ -1,4 +1,4 @@
-// Writes the AdMob app IDs and permission texts from app.config.json into the native projects.
+// Writes the permission texts from app.config.json into the native projects.
 // Safe to run repeatedly; runs automatically after `npm run add:*` and `npm run sync`.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,18 +11,15 @@ const cfg = JSON.parse(readFileSync(join(root, "app.config.json"), "utf8"));
 const manifestPath = join(root, "android", "app", "src", "main", "AndroidManifest.xml");
 if (existsSync(manifestPath)) {
   let xml = readFileSync(manifestPath, "utf8");
-  const adMeta = `<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${cfg.admob.androidAppId}"/>`;
-  if (xml.includes("com.google.android.gms.ads.APPLICATION_ID")) {
-    xml = xml.replace(/<meta-data android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"[^>]*\/>/, adMeta);
-  } else {
-    xml = xml.replace(/<application([^>]*)>/, `<application$1>\n        ${adMeta}`);
-  }
-  for (const perm of ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "com.google.android.gms.permission.AD_ID"]) {
+  // The app has no ads: take out what older versions added for AdMob.
+  xml = xml.replace(/\s*<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"[^>]*\/>/, "");
+  xml = xml.replace(/\s*<uses-permission android:name="com\.google\.android\.gms\.permission\.AD_ID"\s*\/>/, "");
+  for (const perm of ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]) {
     const name = perm.includes(".") ? perm : `android.permission.${perm}`;
     if (!xml.includes(`"${name}"`)) xml = xml.replace("</manifest>", `    <uses-permission android:name="${name}" />\n</manifest>`);
   }
   writeFileSync(manifestPath, xml);
-  console.log("Android: AdMob app ID + permissions set");
+  console.log("Android: permissions set");
 }
 
 // ---------- iOS ----------
@@ -34,8 +31,11 @@ if (existsSync(plistPath)) {
     const entry = `<key>${key}</key>\n\t<string>${value}</string>`;
     plist = re.test(plist) ? plist.replace(re, entry) : plist.replace(/<dict>/, `<dict>\n\t${entry}`);
   };
-  setString("GADApplicationIdentifier", cfg.admob.iosAppId);
-  setString("NSUserTrackingUsageDescription", cfg.permissions.trackingMessage);
+  // The app has no ads or tracking: take out what older versions added for AdMob.
+  for (const key of ["GADApplicationIdentifier", "NSUserTrackingUsageDescription"]) {
+    plist = plist.replace(new RegExp(`\\s*<key>${key}</key>\\s*<string>[^<]*</string>`), "");
+  }
+  plist = plist.replace(/\s*<key>SKAdNetworkItems<\/key>\s*<array>[\s\S]*?<\/array>/, "");
   setString("NSLocationWhenInUseUsageDescription", cfg.permissions.locationMessage);
   // The ID photo upload offers "Take Photo"; iOS closes the app if these texts are missing.
   setString("NSCameraUsageDescription", cfg.permissions.cameraMessage);
@@ -44,12 +44,8 @@ if (existsSync(plistPath)) {
   if (!plist.includes("ITSAppUsesNonExemptEncryption")) {
     plist = plist.replace(/<dict>/, `<dict>\n\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>`);
   }
-  if (!plist.includes("SKAdNetworkItems")) {
-    // Google's own SKAdNetwork ID; add your mediation partners' IDs here if you use any.
-    plist = plist.replace(/<dict>/, `<dict>\n\t<key>SKAdNetworkItems</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>SKAdNetworkIdentifier</key>\n\t\t\t<string>cstr6suwn9.skadnetwork</string>\n\t\t</dict>\n\t</array>`);
-  }
   writeFileSync(plistPath, plist);
-  console.log("iOS: AdMob app ID + permission texts set");
+  console.log("iOS: permission texts set");
 }
 
 // iPhone only: an iPad build would need iPad screenshots and its own review pass.

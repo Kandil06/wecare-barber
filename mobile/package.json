@@ -2,7 +2,7 @@
   "name": "wecare-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "We Care iOS / Android app (Capacitor wrapper around the web UI + Google AdMob)",
+  "description": "We Care iOS / Android app (Capacitor wrapper around the web UI)",
   "type": "module",
   "scripts": {
     "build": "node scripts/build-www.mjs",
@@ -15,7 +15,6 @@
     "open:ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor-community/admob": "^8.2.1",
     "@capacitor/android": "^8.5.3",
     "@capacitor/core": "^8.5.3",
     "@capacitor/ios": "^8.5.3",

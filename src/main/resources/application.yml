@@ -121,8 +121,9 @@ app:
     lead: PT2H
     interval: PT10M
   ads:
-    enabled: true
-    # Defaults are Google's public TEST ad unit IDs. In production set the ADMOB_* environment variables.
+    # Off: no ads on the website or in the apps. The phone apps no longer include AdMob, so ADS_ENABLED=true only
+    # brings back the website's ad bar and the ads in old test builds. The IDs below are Google's public TEST IDs.
+    enabled: ${ADS_ENABLED:false}
     android-banner-id: ${ADMOB_ANDROID_BANNER_ID:ca-app-pub-3940256099942544/6300978111}
     android-interstitial-id: ${ADMOB_ANDROID_INTERSTITIAL_ID:ca-app-pub-3940256099942544/1033173712}
     ios-banner-id: ${ADMOB_IOS_BANNER_ID:ca-app-pub-3940256099942544/2934735716}

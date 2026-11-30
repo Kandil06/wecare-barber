@@ -10,8 +10,6 @@ the live server, or a Mac. Work through "Before you submit" first.
 | Put the server online at https://wecareworkshop.com | [deploy/PUBLISH-GUIDE.md](../deploy/PUBLISH-GUIDE.md) | |
 | Check https://wecareworkshop.com/privacy.html, /support.html and /delete-account.html open | browser | |
 | Create the reviewer demo accounts: `SEED_DEMO_DATA=true` and a `DEMO_PASSWORD` in `.env`, publish once, then set it back to `false` | server | |
-| AdMob: create the Android and iOS apps, put the **app** IDs in `app.config.json` and the **ad unit** IDs in the server's `.env` (`ADMOB_*`) | admob.google.com | |
-| Put `app-ads.txt` (the line AdMob gives you) at https://wecareworkshop.com/app-ads.txt | server | |
 | Optional: replace the starter icon in `assets/` with a designer's version, then `npm run assets` | | |
 | Create the Android upload key (see "Android release build") | PowerShell | |
 | `npm run sync`, then build the signed release | Android: PowerShell. iPhone: a Mac with Xcode | |
@@ -111,19 +109,19 @@ Put the `DEMO_PASSWORD` you set on the server in the password field.
 | Personal info: Address (home visits) | Yes | No | Optional | App functionality |
 | Personal info: Other info (shop owners' ID number) | Yes | No | Optional | Fraud prevention, security |
 | Photos and videos: Photos (shop owners' ID photos) | Yes | No | Optional | Fraud prevention, security |
-| Location: Approximate and Precise | Yes, processed ephemerally | Yes, by AdMob (approximate) | Optional | App functionality; Advertising (AdMob) |
+| Location: Approximate and Precise | Yes, processed ephemerally | No | Optional | App functionality |
 | Financial info: Purchase history (bookings) | Yes | No | Required | App functionality |
 | App activity: Other user-generated content (reviews, booking notes) | Yes | No | Optional | App functionality |
-| App activity: App interactions | Yes | Yes, by AdMob | Required | Advertising, Analytics |
-| App info and performance: Diagnostics | Yes | Yes, by AdMob | Required | Advertising, Analytics |
-| Device or other IDs: Advertising ID | Yes | Yes, by AdMob | Required | Advertising |
+| Device or other IDs (phone notification token, Firebase) | Yes | No | Optional | App functionality |
 
 Shop owners seeing a customer's name, phone and booking is part of the booking the customer asked for,
-so Google doesn't count it as "sharing". Check Google's AdMob Data safety guidance for the SDK's current
-list: https://developers.google.com/admob/android/privacy/play-data-disclosure
+so Google doesn't count it as "sharing". Firebase handles notifications for us as a service provider. Check its current
+list: https://firebase.google.com/docs/android/play-data-disclosure
 
 **Other Play Console forms:**
-* **Ads:** Yes, the app contains ads.
+* **Ads:** No. "Featured" shops are picked by the admin for free. If shops ever pay
+  for it, label them as ads and check this answer again first.
+* **Advertising ID:** No, the app doesn't use it.
 * **Content rating (IARC):** no violence, sex, gambling or drugs. Answer **yes** to "users can interact or
   share content" (public reviews). The app doesn't show a user's location to other users; home-visit
   addresses go only to the shop that was booked.
@@ -134,8 +132,7 @@ list: https://developers.google.com/admob/android/privacy/play-data-disclosure
 
 ## App Store: App Privacy labels
 
-**Data used to track you** (because of AdMob personalised ads; users can say no to the tracking prompt):
-Device ID, Advertising Data, Product Interaction, Coarse Location.
+**Data used to track you:** none.
 
 **Data linked to you:**
 
@@ -146,10 +143,9 @@ Device ID, Advertising Data, Product Interaction, Coarse Location.
 | Identifiers | User ID | App Functionality |
 | Purchases | Purchase History (bookings) | App Functionality |
 
-**Data not linked to you:** Precise Location (used for nearby search, not stored), Crash Data and Performance
-Data (AdMob), Advertising Data (AdMob, when tracking is denied).
-
-Check Google's list for the current AdMob SDK: https://developers.google.com/admob/ios/privacy/data-disclosure
+**Data not linked to you:** Precise Location (used for nearby search, not stored). The phone notification token is
+stored with the account, so add it to the table above as Identifiers: Device ID (App Functionality) when iPhone
+notifications are set up.
 
 **Other App Store Connect answers:**
 * **Encryption:** the app only uses standard HTTPS (already set in Info.plist, so it won't ask on each upload).
@@ -168,7 +164,7 @@ Check Google's list for the current AdMob SDK: https://developers.google.com/adm
 
 * Account deletion in the app and on the web, which erases personal data and ID photos.
 * Privacy policy and support pages, linked from the Account screen.
-* Ads only after the iPhone tracking prompt; location asked for with a reason, and optional.
+* No ads or tracking; location asked for with a reason, and optional.
 * Camera and photo library permission texts for the ID upload (the app would crash without them).
 * Bookings work without payment in the app. Customers deal with the shop directly.
 * Users can report reviews; the admin removes them under Admin > Reported reviews.
