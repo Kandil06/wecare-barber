@@ -248,6 +248,20 @@ function categoriesFor(audience) {
   return state.categories.filter(c => !audience || audience === "UNISEX" || c.audience === "UNISEX" || c.audience === audience);
 }
 
+/** After "Use my current location": fill the empty city/area/street boxes from the pin. Never overwrites what the
+ *  barber typed; if the lookup fails or finds nothing, the boxes simply stay as they are. */
+async function fillAddressFromPin(at, note) {
+  let place;
+  try { place = await api(`/api/geo/reverse?lat=${at.lat}&lng=${at.lng}&lang=${state.lang}`); } catch { return; }
+  if (!place) return;
+  let filled = false;
+  for (const [id, value] of [["a-city", place.city], ["a-area", place.area], ["a-address", place.address]]) {
+    const el = document.getElementById(id);
+    if (el && value && !el.value.trim()) { el.value = value; filled = true; }
+  }
+  if (filled && note && note.isConnected) note.textContent = t("locFilled");
+}
+
 function getLocation() {
   if (state.location) return Promise.resolve(state.location);
   return new Promise(resolve => {
@@ -785,7 +799,11 @@ function viewAccount() {
       locate.disabled = true;
       note.textContent = t("locFinding");
       const done = msg => { note.textContent = msg; locate.disabled = false; };
-      const ok = p => { pin = { lat: p.coords.latitude, lng: p.coords.longitude }; done(t("locSaved")); };
+      const ok = p => {
+        pin = { lat: p.coords.latitude, lng: p.coords.longitude };
+        done(t("locSaved"));
+        fillAddressFromPin(pin, note);
+      };
       // Say why it failed, so the barber knows what to fix (blocked permission vs. location switched off).
       const why = e => done(e && e.code === 1 ? t("locDenied") : e && e.code === 2 ? t("locOff") : t("locFailed"));
       // First a quick Wi-Fi/network fix; if that fails or is too slow (common on phones indoors and in the app),

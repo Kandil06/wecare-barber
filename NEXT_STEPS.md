@@ -2,7 +2,18 @@
 
 Last updated: 2026-12-01
 
-## Barber sign-up "Use my current location" (2026-12-04): committed, NOT deployed yet
+## Barber sign-up fills in the address from the pin (2026-12-04)
+- After "Use my current location" pins the spot, the city, area and street boxes fill themselves in (Arabic or
+  English, following the app language). Boxes the barber already typed in are never changed. The barber still adds
+  the building and floor.
+- The server asks OpenStreetMap's free Nominatim service (`GET /api/geo/reverse`, `ReverseGeocoder`): at most one
+  request per second for the whole server, results cached, 30 lookups per 10 minutes per network, credit to
+  OpenStreetMap shown in the message. If the service is slow or down, the boxes just stay empty.
+- Off switch: `GEOCODE_ENABLED=false` in the server's `deploy/.env`. If the site ever gets many sign-ups a day,
+  move to a paid geocoder (Nominatim's free service is for light use).
+- Tests: 130, 0 failures (new `GeoLookupTest` uses a fake Nominatim). Checked in a browser in Arabic and English.
+
+## Barber sign-up "Use my current location" (2026-12-04): DEPLOYED
 - The button now says why it failed (location blocked for the site/app, or location/GPS switched off) instead of one
   generic message, shows "Finding your location…", and retries once with GPS and more time when the quick try fails.
   The live server headers already allow location (`geolocation=(self)`), so nothing changes on the server side.

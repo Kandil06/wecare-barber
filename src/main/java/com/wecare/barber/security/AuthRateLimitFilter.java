@@ -88,7 +88,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
      * The remote address or, when that is this machine or the Docker network (Caddy, which overwrites
      * X-Forwarded-For with the real client IP), the first X-Forwarded-For value.
      */
-    static String clientIp(HttpServletRequest request) {
+    public static String clientIp(HttpServletRequest request) {
         String remote = request.getRemoteAddr();
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank() && isLocal(remote)) {

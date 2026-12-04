@@ -93,6 +93,10 @@ app:
   rate-limit:
     # Limits on login, sign-up, code and password-reset requests (see AuthRateLimitFilter).
     enabled: ${RATE_LIMIT_ENABLED:true}
+  geocode:
+    # "Use my current location" on barber sign-up fills city/area/street from OpenStreetMap's free Nominatim service
+    # (max 1 request per second, results cached; see ReverseGeocoder). Off switch: GEOCODE_ENABLED=false.
+    enabled: ${GEOCODE_ENABLED:true}
   booking:
     # Customers are asked to cancel (and can only reschedule) at least this many hours before the appointment.
     free-cancellation-hours: 3
@@ -170,6 +174,9 @@ app:
   # No background jobs in tests (booking reminders); tests call them directly.
   scheduling:
     enabled: false
+  # Tests never call the real address service; GeoLookupTest uses a fake one.
+  geocode:
+    enabled: ${GEOCODE_ENABLED:false}
   two-factor:
     # Off by default so the existing tests can log in with just a password;
     # TwoFactorLoginTest switches it on for itself.
