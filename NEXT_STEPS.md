@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-01
 
+## Barber sign-up "Use my current location" (2026-12-04): committed, NOT deployed yet
+- The button now says why it failed (location blocked for the site/app, or location/GPS switched off) instead of one
+  generic message, shows "Finding your location…", and retries once with GPS and more time when the quick try fails.
+  The live server headers already allow location (`geolocation=(self)`), so nothing changes on the server side.
+- Checked in a browser with the in-memory database: allowed -> pinned; blocked -> the "blocked" message.
+- Website: deploy as usual from a fresh clone. Phone app: the app carries its own copy of the web pages, so it only
+  gets this after `npm run sync` in `mobile/` and a new build (raise `versionCode` first).
+
 ## Ads off, new Play Store file (2026-12-01): website DEPLOYED, app NOT uploaded
 - Deployed commit `9f33c13` to wecareworkshop.com (tests: 126, 0 failures). Checked live: ads off, payments off, main
   files match, no errors in the server log.

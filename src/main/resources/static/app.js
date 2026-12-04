@@ -781,12 +781,19 @@ function viewAccount() {
     if (note && pin) note.textContent = t("locSaved");
     const locate = document.getElementById("a-locate");
     if (locate) locate.onclick = () => {
-      if (!navigator.geolocation) { note.textContent = t("locFailed"); return; }
+      if (!navigator.geolocation || window.isSecureContext === false) { note.textContent = t("locFailed"); return; }
       locate.disabled = true;
-      navigator.geolocation.getCurrentPosition(
-        p => { pin = { lat: p.coords.latitude, lng: p.coords.longitude }; note.textContent = t("locSaved"); locate.disabled = false; },
-        () => { note.textContent = t("locFailed"); locate.disabled = false; },
-        { timeout: 10000, maximumAge: 60000 });
+      note.textContent = t("locFinding");
+      const done = msg => { note.textContent = msg; locate.disabled = false; };
+      const ok = p => { pin = { lat: p.coords.latitude, lng: p.coords.longitude }; done(t("locSaved")); };
+      // Say why it failed, so the barber knows what to fix (blocked permission vs. location switched off).
+      const why = e => done(e && e.code === 1 ? t("locDenied") : e && e.code === 2 ? t("locOff") : t("locFailed"));
+      // First a quick Wi-Fi/network fix; if that fails or is too slow (common on phones indoors and in the app),
+      // try once more with GPS and more time before giving up.
+      navigator.geolocation.getCurrentPosition(ok,
+        e => e && e.code === 1 ? why(e)
+          : navigator.geolocation.getCurrentPosition(ok, why, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 }),
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
     };
     const forgot = document.getElementById("a-forgot");
     if (forgot) forgot.onclick = ev => {
