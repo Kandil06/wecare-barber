@@ -2,7 +2,17 @@
 
 Last updated: 2026-12-01
 
-## Barber sign-up fills in the address from the pin (2026-12-04)
+## Barber sign-up map to choose the shop's spot (2026-12-05)
+- Under the address boxes there is now an OpenStreetMap map: tap to drop the pin, drag it to adjust. "Use my current
+  location" moves the pin too. Each new pin fills the city/area/street boxes; a box the barber typed in is never changed.
+- Map library: Leaflet 1.9.4, kept in `src/main/resources/static/vendor/leaflet/` (BSD licence, no outside scripts).
+  Tiles come from tile.openstreetmap.org (free for light use, credit shown on the map); the CSP `img-src` allows it.
+  If the site gets busy, switch to a paid tile provider. If the map can't load, the form still works without it.
+- Tests: 130, 0 failures. Checked in a browser at phone size in Arabic and English (tiles not visible in the test
+  sandbox, which can't reach OpenStreetMap; check the live site on a phone).
+- Phone app gets it only after `npm run sync` in `mobile/` and a new build.
+
+## Barber sign-up fills in the address from the pin (2026-12-04): DEPLOYED
 - After "Use my current location" pins the spot, the city, area and street boxes fill themselves in (Arabic or
   English, following the app language). Boxes the barber already typed in are never changed. The barber still adds
   the building and floor.

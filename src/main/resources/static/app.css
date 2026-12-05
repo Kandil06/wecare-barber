@@ -311,3 +311,7 @@ table.data th { font-size: .7rem; letter-spacing: .1em; text-transform: uppercas
 table.data td .muted { font-size: .76rem; }
 table.data tr.note td { padding-top: 0; }
 table.data .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; }
+
+/* Barber sign-up: map to choose the shop's spot */
+.pick-map { height: 260px; margin-top: 8px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(0,0,0,.12); z-index: 0; }
+.pick-map .leaflet-control-attribution { font-size: 10px; }

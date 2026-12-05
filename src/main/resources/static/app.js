@@ -257,9 +257,54 @@ async function fillAddressFromPin(at, note) {
   let filled = false;
   for (const [id, value] of [["a-city", place.city], ["a-area", place.area], ["a-address", place.address]]) {
     const el = document.getElementById(id);
-    if (el && value && !el.value.trim()) { el.value = value; filled = true; }
+    // A box we filled earlier (and the barber hasn't touched) follows the pin when it moves.
+    if (el && value && (!el.value.trim() || el.dataset.auto === "1")) { el.value = value; el.dataset.auto = "1"; filled = true; }
   }
   if (filled && note && note.isConnected) note.textContent = t("locFilled");
+}
+
+/** Loads the map library (kept in /vendor, so nothing comes from another site) the first time a map is needed. */
+let leafletLoading = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletLoading) return leafletLoading;
+  leafletLoading = new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = "vendor/leaflet/leaflet.css";
+    document.head.appendChild(css);
+    const js = document.createElement("script");
+    js.src = "vendor/leaflet/leaflet.js";
+    js.onload = () => resolve(window.L);
+    js.onerror = () => { leafletLoading = null; reject(new Error("map")); };
+    document.head.appendChild(js);
+  });
+  return leafletLoading;
+}
+
+/** Map where the barber taps or drags the pin to the shop. onPick(lat, lng) runs for every new spot. */
+async function pickerMap(el, start, onPick) {
+  const L = await loadLeaflet();
+  L.Icon.Default.imagePath = "vendor/leaflet/images/";
+  const center = start ? [start.lat, start.lng] : [REGION.defaultLat, REGION.defaultLng];
+  const map = L.map(el, { scrollWheelZoom: false }).setView(center, start ? 17 : 11);
+  map.attributionControl.setPrefix(false); // keep only the OpenStreetMap credit
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "© <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener\">OpenStreetMap</a>"
+  }).addTo(map);
+  let marker = null;
+  const place = (lat, lng) => {
+    if (marker) marker.setLatLng([lat, lng]);
+    else {
+      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+      marker.on("dragend", () => { const p = marker.getLatLng(); onPick(p.lat, p.lng); });
+    }
+  };
+  if (start) place(start.lat, start.lng);
+  map.on("click", e => { place(e.latlng.lat, e.latlng.lng); onPick(e.latlng.lat, e.latlng.lng); });
+  return {
+    moveTo(lat, lng) { place(lat, lng); map.setView([lat, lng], Math.max(map.getZoom(), 17)); },
+    refresh() { map.invalidateSize(); }
+  };
 }
 
 function getLocation() {
@@ -748,6 +793,8 @@ function viewAccount() {
             <label>${t("locAddress")}</label><input id="a-address" autocomplete="street-address" placeholder="${t("locAddressPh")}">
             <button class="btn small ghost" id="a-locate" type="button" style="margin-top:8px">${t("locUseMine")}</button>
             <div class="muted" id="a-loc-note" style="margin-top:6px"></div>
+            <div class="muted" style="margin-top:10px">${t("mapHint")}</div>
+            <div id="a-map" class="pick-map" role="application" aria-label="${t("mapHint")}"></div>
             <h3 style="margin-top:14px">${t("ownerSignupId")}</h3>
             <label>${t("idNumber")}</label><input id="a-idnum" dir="ltr" inputmode="numeric" autocomplete="off">
             <label>${t("idFront")}</label><input id="a-front" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
@@ -767,11 +814,29 @@ function viewAccount() {
     document.querySelectorAll(".tabs:not(#langs) button").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
     bindLanguagePicker();
     let role = "CUSTOMER";
-    let pin = null; // map point from "use my current location" (barbers only)
+    let pin = null; // the shop's spot: from "use my current location" or the map (barbers only)
+    let picker = null, pickerStarting = false;
+    const startMap = () => {
+      const el = document.getElementById("a-map");
+      if (!el || picker || pickerStarting) { if (picker) picker.refresh(); return; }
+      pickerStarting = true;
+      pickerMap(el, pin, (lat, lng) => setPin(lat, lng, false))
+        .then(m => { picker = m; })
+        .catch(() => { el.hidden = true; }) // map couldn't load: the address boxes still work
+        .finally(() => { pickerStarting = false; });
+    };
+    const setPin = (lat, lng, moveMap) => {
+      pin = { lat, lng };
+      const n = document.getElementById("a-loc-note");
+      if (n) n.textContent = t("locSaved");
+      if (moveMap && picker) picker.moveTo(lat, lng);
+      fillAddressFromPin(pin, n);
+    };
     const showRole = () => {
       document.querySelectorAll("#roles .chip").forEach(x => x.classList.toggle("on", x.dataset.r === role));
       const owner = document.getElementById("owner-fields");
       if (owner) owner.hidden = role !== "SHOP_OWNER";
+      if (owner && !owner.hidden) startMap();
       const go = document.getElementById("a-go");
       if (go && mode === "register") go.textContent = role === "SHOP_OWNER" ? t("ownerContinue") : t("createAccount");
     };
@@ -790,6 +855,11 @@ function viewAccount() {
       };
       keepFile("a-front", draft.front); keepFile("a-back", draft.back);
     }
+    // Once the barber types in an address box, a new pin no longer changes it.
+    ["a-city", "a-area", "a-address"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", () => { delete el.dataset.auto; });
+    });
     showRole();
     const note = document.getElementById("a-loc-note");
     if (note && pin) note.textContent = t("locSaved");
@@ -799,11 +869,7 @@ function viewAccount() {
       locate.disabled = true;
       note.textContent = t("locFinding");
       const done = msg => { note.textContent = msg; locate.disabled = false; };
-      const ok = p => {
-        pin = { lat: p.coords.latitude, lng: p.coords.longitude };
-        done(t("locSaved"));
-        fillAddressFromPin(pin, note);
-      };
+      const ok = p => { done(t("locSaved")); setPin(p.coords.latitude, p.coords.longitude, true); };
       // Say why it failed, so the barber knows what to fix (blocked permission vs. location switched off).
       const why = e => done(e && e.code === 1 ? t("locDenied") : e && e.code === 2 ? t("locOff") : t("locFailed"));
       // First a quick Wi-Fi/network fix; if that fails or is too slow (common on phones indoors and in the app),

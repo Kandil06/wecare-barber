@@ -35,7 +35,8 @@ public class SecurityConfig {
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
             "font-src 'self' https://fonts.gstatic.com",
-            "img-src 'self' data: blob:",
+            // Map tiles for the barber sign-up location picker (OpenStreetMap).
+            "img-src 'self' data: blob: https://tile.openstreetmap.org",
             "connect-src 'self'",
             "frame-ancestors 'none'",
             "base-uri 'self'",
@@ -75,7 +76,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/register", "/api/auth/register/owner", "/api/auth/register/verify", "/api/auth/register/resend", "/api/auth/login", "/api/auth/login/verify", "/api/auth/login/resend", "/api/auth/password/forgot", "/api/auth/password/forgot/resend", "/api/auth/password/reset").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/shops/**", "/api/catalog/**", "/api/config/**", "/api/geo/reverse").permitAll()
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/*.html", "/*.css", "/*.js", "/favicon.ico").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/*.html", "/*.css", "/*.js", "/favicon.ico", "/vendor/**").permitAll()
                         // A shop owner whose ID isn't approved yet (SHOP_OWNER_PENDING, see JwtAuthFilter) can only send
                         // their ID and see its status; the rest of the owner dashboard opens once it's approved.
                         .requestMatchers("/api/owner/verification").hasAnyRole("SHOP_OWNER", "SHOP_OWNER_PENDING", "ADMIN")
