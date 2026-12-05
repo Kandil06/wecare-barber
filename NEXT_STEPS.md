@@ -2,7 +2,13 @@
 
 Last updated: 2026-12-01
 
-## Barber sign-up map to choose the shop's spot (2026-12-05)
+## Phones kept old app code for up to an hour (2026-12-05): committed, NOT deployed yet
+- Caddy lets browsers keep .js/.css for an hour, so right after a deploy phones could still run the old page
+  (Omar's iPhone didn't show the new map). `index.html` now loads `app.js`, `i18n.js` and `app.css` with
+  `?v=2026-12-05`. **On every release that changes these files, change that date in index.html** so phones fetch
+  the new files at once. Goes out with the next deploy (planned: Google map).
+
+## Barber sign-up map to choose the shop's spot (2026-12-05): DEPLOYED
 - Under the address boxes there is now an OpenStreetMap map: tap to drop the pin, drag it to adjust. "Use my current
   location" moves the pin too. Each new pin fills the city/area/street boxes; a box the barber typed in is never changed.
 - Map library: Leaflet 1.9.4, kept in `src/main/resources/static/vendor/leaflet/` (BSD licence, no outside scripts).
