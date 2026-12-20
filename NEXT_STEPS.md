@@ -3,8 +3,8 @@
 Last updated: 2026-12-01
 
 ## Barber appointments: all upcoming by default, filter by day (2026-12-20)
-- My shop > Appointments now lists every appointment from today on (a year ahead), grouped under a heading per day.
-  "Show one day" picks a single date; "All appointments" goes back to the full list. Web only, no server change.
+- My shop > Appointments: filters Upcoming (default, a year ahead) / Past (last year, newest first) / All, a Day
+  picker and a Status filter, with a count; grouped under a heading per day. Web only, no server change.
 - Checked in a browser at phone size with the demo data. Index.html version tag bumped to `?v=2026-12-20`.
 
 ## Phones kept old app code for up to an hour (2026-12-05): committed, NOT deployed yet
