@@ -1,17 +1,25 @@
 # Next steps – We Care
 
-Last updated: 2026-12-01
+Last updated: 2026-12-20
 
-## Barber appointments: all upcoming by default, filter by day (2026-12-20)
+## Barber appointments: all upcoming by default, filter by day (2026-12-20): DEPLOYED
 - My shop > Appointments: filters Upcoming (default, a year ahead) / Past (last year, newest first) / All, a Day
   picker and a Status filter, with a count; grouped under a heading per day. Web only, no server change.
 - Checked in a browser at phone size with the demo data. Index.html version tag bumped to `?v=2026-12-20`.
+- Deployed 2026-12-20 (commit `ba079e3`; tests: 130, 0 failures). Live files match the commit, no errors in the app log.
+  Not tried live with a barber login. The phone apps need `npm run sync` in `mobile/` and a new build to get it.
+  - Database backup: `/opt/wecare/backups/wecare-before-appointment-filters-2026-12-20.dump` (the nightly job deletes
+    `wecare-*.dump` files older than about 14 days, this one included).
+  - Previous version, if you need to go back:
+    ```
+    ssh root@2.31.136.164 "docker tag wecare-app:before-appointment-filters wecare-app:latest && cd /opt/wecare && docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --no-build app"
+    ```
 
-## Phones kept old app code for up to an hour (2026-12-05): committed, NOT deployed yet
+## Phones kept old app code for up to an hour (2026-12-05): DEPLOYED 2026-12-20
 - Caddy lets browsers keep .js/.css for an hour, so right after a deploy phones could still run the old page
   (Omar's iPhone didn't show the new map). `index.html` now loads `app.js`, `i18n.js` and `app.css` with
   `?v=2026-12-05`. **On every release that changes these files, change that date in index.html** so phones fetch
-  the new files at once. Goes out with the next deploy (planned: Google map).
+  the new files at once.
 
 ## Barber sign-up map to choose the shop's spot (2026-12-05): DEPLOYED
 - Under the address boxes there is now an OpenStreetMap map: tap to drop the pin, drag it to adjust. "Use my current
