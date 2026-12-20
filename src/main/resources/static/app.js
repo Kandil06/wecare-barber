@@ -1164,7 +1164,8 @@ async function viewOwner() {
 
   const shopId = +(sessionStorage.getItem("owner-shop") || shops[0].id);
   const shop = shops.find(s => s.id === shopId) || shops[0];
-  const day = sessionStorage.getItem("owner-day") || today();
+  // "" = every upcoming appointment; a date = only that day (the barber picks it with the filter).
+  const day = sessionStorage.getItem("owner-day") || "";
   // Only categories this shop may sell: a men's shop can't add women's packages and vice versa.
   const allowed = state.categories.filter(c => c.audience === "UNISEX" || shop.shopType === "UNISEX" || c.audience === shop.shopType);
   const services = shop.services.filter(s => s.active)
@@ -1187,7 +1188,11 @@ async function viewOwner() {
 
     ${validMobile(shop.phone) ? "" : `<div class="card sand"><b>${t("phoneInvalid")}</b></div>`}
     <h2>${t("appointments")}</h2>
-    <input type="date" id="o-day" value="${day}">
+    <div class="row wrap" style="gap:8px;align-items:center">
+      <label style="margin:0">${t("filterDay")}</label>
+      <input type="date" id="o-day" value="${day}" style="flex:1;min-width:150px">
+      <button class="btn small ghost" id="o-all" ${day ? "" : "hidden"}>${t("allAppointments")}</button>
+    </div>
     <div id="o-bookings" style="margin-top:10px"><div class="empty">${t("loading")}</div></div>
 
     <h2>${t("services")}</h2>
@@ -1230,7 +1235,14 @@ async function viewOwner() {
   document.getElementById("toggle").onclick = async () => {
     await api(`/api/owner/shops/${shop.id}/active?value=${!shop.active}`, { method: "PATCH" }); viewOwner();
   };
-  document.getElementById("o-day").onchange = e => { sessionStorage.setItem("owner-day", e.target.value); loadOwnerBookings(shop.id, e.target.value); };
+  const dayEl = document.getElementById("o-day"), allEl = document.getElementById("o-all");
+  const pickDay = d => {
+    if (d) sessionStorage.setItem("owner-day", d); else sessionStorage.removeItem("owner-day");
+    dayEl.value = d; allEl.hidden = !d;
+    loadOwnerBookings(shop.id, d);
+  };
+  dayEl.onchange = e => pickDay(e.target.value);
+  allEl.onclick = () => pickDay("");
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     if (!confirm(t("removeService"))) return;
     await api(`/api/owner/shops/${shop.id}/services/${b.dataset.del}`, { method: "DELETE" }); viewOwner();
@@ -1789,8 +1801,16 @@ function loadContracts(el) {
 async function loadOwnerBookings(shopId, day) {
   const el = document.getElementById("o-bookings");
   try {
-    const list = await api(`/api/owner/shops/${shopId}/bookings?from=${day}&to=${day}`);
-    el.innerHTML = list.length ? list.map(b => `
+    // No day picked: every appointment from today on (a year ahead), grouped under a heading per day.
+    const list = await api(`/api/owner/shops/${shopId}/bookings?from=${day || today()}&to=${day || today(365)}`);
+    let lastDay = "";
+    const heading = b => {
+      const d = (b.startTime || "").slice(0, 10);
+      if (day || d === lastDay) return "";
+      lastDay = d;
+      return `<h3 class="muted" style="margin:14px 0 6px">${d === today() ? t("todayLabel") + " · " : ""}${new Date(d + "T12:00:00").toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}</h3>`;
+    };
+    el.innerHTML = list.length ? list.map(b => `${heading(b)}
       <div class="card">
         <div class="row between"><h3>${time(b.startTime)} – ${time(b.endTime)}</h3><span class="status ${b.status}">${label("status", b.status)}</span></div>
         <div>${esc(b.customerName)} ${b.customerPhone ? `· <a href="tel:${esc(b.customerPhone)}" style="color:var(--burgundy)" dir="ltr">${esc(b.customerPhone)}</a>` : ""}</div>
@@ -1806,7 +1826,7 @@ async function loadOwnerBookings(shopId, day) {
           <button class="btn small ghost" data-st="CANCELLED" data-b="${b.id}">${t("cancel")}</button></div>` : ""}
         ${b.status === "COMPLETED" && !b.reviewRating ? `<div class="row wrap" style="gap:6px;margin-top:10px">
           <button class="btn small ghost" data-st="NO_SHOW" data-b="${b.id}">${t("markNoShow")}</button></div>` : ""}
-      </div>`).join("") : `<div class="empty">${t("noAppointmentsDay")}</div>`;
+      </div>`).join("") : `<div class="empty">${t(day ? "noAppointmentsDay" : "noAppointmentsUpcoming")}</div>`;
     el.querySelectorAll("[data-st]").forEach(btn => btn.onclick = async () => {
       try { await api(`/api/owner/bookings/${btn.dataset.b}/status`, { method: "PATCH", body: { status: btn.dataset.st } }); loadOwnerBookings(shopId, day); }
       catch (e) { toast(e.message, true); }

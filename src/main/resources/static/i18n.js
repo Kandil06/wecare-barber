@@ -74,7 +74,7 @@ const I18N = {
 
     live: "Live", hidden: "Hidden", servicesCount: "{n} services", editShop: "Edit shop",
     hideShop: "Hide from search", goLive: "Go live", addShop: "+ New shop", appointments: "Appointments",
-    noAppointmentsDay: "No appointments on this day.", services: "Services", noServicesOwner: "No services yet — add your first below.",
+    noAppointmentsDay: "No appointments on this day.", noAppointmentsUpcoming: "No upcoming appointments yet.", filterDay: "Show one day:", allAppointments: "All appointments", todayLabel: "Today", services: "Services", noServicesOwner: "No services yet — add your first below.",
     removeService: "Remove this service?", addService: "Add a service", category: "Category", name: "Name", namePh: "e.g. Skin fade",
     price: "Price", duration: "Duration (min)", availableHome: "Available as home service", serviceAdded: "Service added",
     packageHint: "Packages: list everything included in the name, e.g. “Haircut + beard + facial”.",
@@ -257,7 +257,7 @@ const I18N = {
 
     live: "ظاهر", hidden: "مخفي", servicesCount: "{n} خدمات", editShop: "تعديل المحل",
     hideShop: "إخفاء من البحث", goLive: "إظهار في البحث", addShop: "+ محل جديد", appointments: "المواعيد",
-    noAppointmentsDay: "لا توجد مواعيد في هذا اليوم.", services: "الخدمات", noServicesOwner: "لا توجد خدمات بعد — أضف أول خدمة بالأسفل.",
+    noAppointmentsDay: "لا توجد مواعيد في هذا اليوم.", noAppointmentsUpcoming: "لا توجد مواعيد قادمة بعد.", filterDay: "عرض يوم محدد:", allAppointments: "كل المواعيد", todayLabel: "اليوم", services: "الخدمات", noServicesOwner: "لا توجد خدمات بعد — أضف أول خدمة بالأسفل.",
     removeService: "حذف هذه الخدمة؟", addService: "إضافة خدمة", category: "الفئة", name: "الاسم", namePh: "مثلًا: سكين فيد",
     price: "السعر", duration: "المدة (دقيقة)", availableHome: "متاحة كخدمة منزلية", serviceAdded: "تمت إضافة الخدمة",
     packageHint: "الباقات: اكتب كل ما تشمله الباقة في الاسم، مثلًا «قص + لحية + تنظيف بشرة».",
