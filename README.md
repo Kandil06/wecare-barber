@@ -33,14 +33,7 @@ Data is kept in the `wecare-db` Docker volume, so it survives restarts. `docker 
 
 Database settings come from environment variables: `DATABASE_URL` (JDBC form, e.g. `jdbc:postgresql://localhost:5433/wecare`), `DATABASE_USER` and `DATABASE_PASSWORD`. Locally they default to the docker-compose database.
 
-Dev mode creates each demo account (and the two demo shops) if it's missing. Every demo account has the password `password123`:
-
-| Email | Role |
-|---|---|
-| admin@wecare.app | ADMIN |
-| barber@wecare.app | SHOP_OWNER (owns "We Care - Barber Workshop", featured, offers home service) |
-| salon@wecare.app | SHOP_OWNER (owns "Rose Beauty Salon", a women's salon) |
-| customer@wecare.app | CUSTOMER |
+When you run it locally in dev mode, it creates demo accounts and two demo shops, and lists their logins on the local login screen. Production never creates these accounts with a known password.
 
 ## Production
 
